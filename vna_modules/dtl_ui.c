@@ -59,6 +59,7 @@ enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL
 #define LM_SMITH_S
 #endif
 #ifdef DT_LITE_LEAN    // make LEAN=1: no Tune Mode and no HF Overview on the menu (SWR Chart zooms out instead)
+#define L_NO_TUNE_HF          // and their code left out of the build, for the flash
 #define LM_TUNE (-2)
 #define LM_HF   (-3)
 #define LM_TUNE_E
@@ -71,13 +72,21 @@ enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL
 #define LM_TUNE_S "Tune Mode",
 #define LM_HF_S   "HF Overview",
 #endif
+#ifdef DT_LITE_RU      // make RU=1: Language on the main menu, one press switches it
+#define LM_LANG_E LM_LANG,
+#define LM_LANG_S "Language",
+#else
+#define LM_LANG (-4)
+#define LM_LANG_E
+#define LM_LANG_S
+#endif
 // One table for both lists: the main menu is the entries up to Settings, and
 // the Settings list is the ones after it (LM_GEN on), as on the H4 (issue #97)
-enum { LM_CHECK, LM_TUNE_E LM_CHART, LM_SMITH_E LM_HF_E LM_CABLE, LM_COAX, LM_CAL, LM_SET, LM_GEN, LM_ROT, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
+enum { LM_CHECK, LM_TUNE_E LM_CHART, LM_SMITH_E LM_HF_E LM_CABLE, LM_COAX, LM_CAL, LM_LANG_E LM_SET, LM_GEN, LM_ROT, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
 #define LM_MAIN_N  LM_GEN                  // entries on the main menu
 #define LM_SET_N   (LM_COUNT - LM_GEN)     // entries under Settings
 static const char *const l_menu[LM_COUNT] = {
-  "Antenna Check", LM_TUNE_S "SWR Chart", LM_SMITH_S LM_HF_S "Cable Check", "Coax Test", "Calibrate", "Settings", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
+  "Antenna Check", LM_TUNE_S "SWR Chart", LM_SMITH_S LM_HF_S "Cable Check", "Coax Test", "Calibrate", LM_LANG_S "Settings", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
 };
 
 // ITU region, coded as on the H4: 0 or 1 = Region 2, 2 = Region 1, 3 = Region 3
@@ -153,6 +162,30 @@ static void l_rotate(void) { lcd_set_rotation((L_CFG_FLAGS & L_FLAG_ROT_ALT) ? L
 #include "dt_fonts.h"
 
 //------------------------------------------------------------------------------
+// Russian (make ... RU=1): Menu -> Language switches it, and it is kept. Text is
+// looked up by its English as it is drawn (dtl_ru.h, from tools/dtl_ru.py), so the
+// screens need no changes beyond formats with numbers in them. The letters are
+// one byte each (0x84..0xC5) and come from dt_fonts_ru.c, companions of the two
+// text fonts; the huge digits have none, so Russian there falls back to big.
+//------------------------------------------------------------------------------
+#ifdef DT_LITE_RU
+#include "dt_fonts_ru.c"
+#include "dtl_ru.h"
+#define L_FLAG_RU 0x40                     // free on Lite (the H4 keeps a custom VF bit here)
+#define L_RU (L_CFG_FLAGS & L_FLAG_RU)
+static const char *l_tr_in(const char *const (*t)[2], int n, const char *s) {
+  if (!L_RU || !s) return s;
+  for (int i = 0; i < n; i++) if (t[i][0][0] == s[0] && !strcmp(t[i][0], s)) return t[i][1];
+  return s;
+}
+#define l_tr(s)  l_tr_in(l_ru_text, L_RU_TEXT_N, (s))
+#define l_trk(s) l_tr_in(l_ru_keys, L_RU_KEYS_N, (s))
+#else
+#define l_tr(s)  (s)
+#define l_trk(s) (s)
+#endif
+
+//------------------------------------------------------------------------------
 // Drawing helpers. Text uses the H4's smooth fonts (Atkinson Hyperlegible, see
 // dt_fonts.h): small for size 1, big for 2 to 4, huge digits for size 5.
 // There's no screen buffer on the H, so each string is drawn on its own
@@ -161,7 +194,15 @@ static void l_rotate(void) { lcd_set_rotation((L_CFG_FLAGS & L_FLAG_ROT_ALT) ? L
 //------------------------------------------------------------------------------
 static void l_fill(int x, int y, int w, int h, pixel_t c) { background_color = c; lcd_fill(x, y, w, h); }
 
+// The font a character's glyph lives in: the Cyrillic companion for Russian letters
+static const dt_font_t *l_gfont(const dt_font_t *f, uint8_t ch) {
+#ifdef DT_LITE_RU
+  if (ch >= DT_RU_FIRST) return f == &dt_font_big ? &dt_font_big_ru : f == &dt_font_smallb ? &dt_font_smallb_ru : f;
+#endif
+  return f;
+}
 static const dt_glyph_t *l_glyph(const dt_font_t *f, uint8_t ch) {
+  f = l_gfont(f, ch);
   if (ch < f->first || ch > f->last) return NULL;
   return &f->g[ch - f->first];
 }
@@ -212,6 +253,7 @@ static int l_width_f(const dt_font_t *f, const char *s) {
 #define L_RLE_KEEP 16                         // run-length decoders kept between strips
 // Text at x (align: 0 left, 1 centre, 2 right), y = top of the letters
 DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t bg, const char *s) {
+  s = l_tr(s);
   const dt_font_t *f = l_font(size, s);
   l_box_t bx = l_font_box(f);
   int w = l_width_f(f, s);
@@ -252,7 +294,7 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
       if (gr0 < 0) gr0 = 0;
       if (gr1 > g->h) gr1 = g->h;
       if (g->w && gr0 < gr1) {
-        const uint8_t *d = f->bits + g->off;
+        const uint8_t *d = l_gfont(f, (uint8_t)*p)->bits + g->off;
         int ox = gx + g->xo, oy = g->yo - bx.top - r0, gw = g->w;
         if (!f->rle) {
           // 2 pixels a byte: start straight at the first row in the strip
@@ -296,6 +338,7 @@ DT_HOT static int l_text(int x, int y, int align, int size, pixel_t fg, pixel_t 
 }
 // Lines of text, one per '\n', each step pixels below the last
 static void l_lines(int x, int y, int size, pixel_t fg, int step, const char *s) {
+  s = l_tr(s);                                     // the whole text: its lines are looked up as one
   for (;;) {
     l_text(x, y, 0, size, fg, C_BG, s);
     while (!L_END(*s)) s++;
@@ -322,7 +365,7 @@ static void l_textf(int x, int y, int align, int size, pixel_t fg, pixel_t bg, i
 #define ARG_F(x) (x)
 #endif
 
-static void l_fmt_mhz(char *b, int n, freq_t f) { plot_printf(b, n, "%.3f MHz", ARG_F((float)f / 1e6f)); }
+static void l_fmt_mhz(char *b, int n, freq_t f) { plot_printf(b, n, l_tr("%.3f MHz"), ARG_F((float)f / 1e6f)); }
 
 // Battery, at the right end of the title bar: percent from the cell voltage, on the
 // same scale as the H4 build (3.2 V = 0 %, 4.1 V = 100 %), white on red at 10 % or
@@ -370,7 +413,7 @@ static void l_keys5(const char *a, const char *b, const char *c, const char *d, 
     if (!k[i]) continue;
     bool acc = main && i == 3;
     l_fill(pos * w + 2, L_KEYS_Y + 3, w - 4, L_KEYS_H - 5, acc ? C_ACCENT : C_KEY);
-    l_text(pos * w + w / 2, L_KEYS_Y + (L_KEYS_H - 10) / 2, 1, 1, acc ? C_BG : C_TEXT, acc ? C_ACCENT : C_KEY, k[i]);
+    l_text(pos * w + w / 2, L_KEYS_Y + (L_KEYS_H - 10) / 2, 1, 1, acc ? C_BG : C_TEXT, acc ? C_ACCENT : C_KEY, l_trk(k[i]));
   }
 }
 #define l_keys(a, b, c, d)       l_keys5(a, b, c, d, true)
@@ -419,6 +462,7 @@ static void l_band_step(int dir) {
   L.dirty = true;
 }
 
+#ifndef L_NO_TUNE_HF
 static void l_tune_apply(void) {
   dt_tune_set(L.tune_f);
   L.tune_best = 0;
@@ -442,6 +486,7 @@ static void l_tune_leave(void) {
   if (dt_band >= 0) dt_select_band(dt_band);
 }
 
+#endif
 //------------------------------------------------------------------------------
 // Number pad (issue #68): type the TARGET in Antenna Check, or the frequency in
 // Tune Mode, then kHz or MHz. As on the H4.
@@ -483,13 +528,16 @@ static void l_kp_enter(uint32_t unit) {
     l_go(back, 0);
     return;
   }
+#ifndef L_NO_TUNE_HF
   if (f < 10000 || f > FREQUENCY_MAX) { L.kp_err = f < 10000 ? "Too low: 10 kHz or more" : "Too high for this unit"; L.live = true; return; }
   L.tune_f = f;
   while (L.tune_step > 0 && l_tune_steps[L.tune_step] > f / 10) L.tune_step--;   // a step that fits
   l_go(back, 0);
   l_tune_apply();
+#endif
 }
 
+#ifndef L_NO_TUNE_HF
 //------------------------------------------------------------------------------
 // HF Overview: one sweep over the HF ALL calibration range, with the best SWR in
 // each HF band. For multiband antennas (EFHW, fan dipole, random wire): see every
@@ -548,6 +596,7 @@ static void l_hf_zoom(void) {
   l_go(LV_CHECK, 0);
 }
 
+#endif
 //------------------------------------------------------------------------------
 // Calibration wizard (same part checks as the H4)
 //------------------------------------------------------------------------------
@@ -745,6 +794,9 @@ static const char *l_menu_value(int i) {
   if (i == LM_ITU) return dt_itu_name(dt_itu);
   if (i == LM_LINK) return VNA_MODE(VNA_MODE_CONNECTION) ? "serial port" : "USB";
   if (i == LM_DFU) return L.dfu_armed ? "press again" : "DFU mode";
+#ifdef DT_LITE_RU
+  if (i == LM_LANG) return L_RU ? "RU" : "EN";
+#endif
   return NULL;
 }
 static const char *l_set_label(int i) { return l_menu[LM_GEN + i]; }
@@ -818,7 +870,7 @@ static void l_check_screen(void) {
   int y = 88;
   if (!l_live) l_hline(y - 4, C_LINE);
   if (ok) {
-    plot_printf(b, sizeof b, "%.2f at %.3f", ARG_F(L.res.swr), ARG_F((float)L.res.f_dip / 1e6f));
+    plot_printf(b, sizeof b, l_tr("%.2f at %.3f"), ARG_F(L.res.swr), ARG_F((float)L.res.f_dip / 1e6f));
     l_row(y, "BEST SWR", b, C_TEXT); y += 14;
     plot_printf(b, sizeof b, "%.1f %c j%.1f", ARG_F(t_r), t_x < 0 ? '-' : '+', ARG_F(t_x < 0 ? -t_x : t_x));
     l_row(y, "Z AT TARGET", b, C_TEXT); y += 14;
@@ -840,7 +892,7 @@ static void l_check_screen(void) {
     if (L.res.flags & 0x01)      strcpy(b, "SHORTEN");
     else if (L.res.flags & 0x02) strcpy(b, "LENGTHEN");
     else if (pct < 0.3f)         strcpy(b, "ON TARGET");
-    else plot_printf(b, sizeof b, "%s %.1f%%", ratio < 1.0f ? "SHORTEN" : "LENGTHEN", ARG_F(pct));
+    else plot_printf(b, sizeof b, "%s %.1f%%", l_tr(ratio < 1.0f ? "SHORTEN" : "LENGTHEN"), ARG_F(pct));
     ac = pct < 0.3f && !(L.res.flags & 0x03) ? C_GOOD : C_ACCENT;
     if (L.res.flags & 0x03) {                    // the lowest SWR sits on an edge of the view
       bool edge = l_cal_ok() && ((L.res.flags & 0x01) ? frequency0 <= cal_frequency0 : frequency1 >= cal_frequency1);
@@ -860,7 +912,7 @@ static void l_check_screen(void) {
     // The span shown, as on SWR Chart: start under the left edge, stop under the right
     plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
     l_text(gx, gy + gh + 3, 0, 1, C_MUTED, C_BG, b);
-    plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)frequency1 / 1e6f));
+    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)frequency1 / 1e6f));
     l_text(gx + gw, gy + gh + 3, 2, 1, C_MUTED, C_BG, b);
   }
   if (L.have && sweep_points > 1) {
@@ -872,6 +924,7 @@ static void l_check_screen(void) {
   l_keys("MENU", "ZOOM-", "ZOOM+", l_cal_ok() ? "BANDS" : "CAL");
 }
 
+#ifndef L_NO_TUNE_HF
 static void l_tune_screen(void) {
   char b[32];
   l_title("TUNE MODE", NULL);
@@ -908,6 +961,7 @@ static void l_tune_screen(void) {
   l_keys_plain("MENU", "STEP", "-", "+");
 }
 
+#endif
 #define L_CHART_X 22
 #define L_CHART_W (L_W - L_CHART_X - 8)
 // SWR Chart scales, picked with a jog push or a tap on the scale: the grid lines in tenths, top last
@@ -1009,16 +1063,16 @@ static void l_chart_screen(void) {
     // The span shown: start under the left edge, stop under the right
     plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
     l_text(gx, gy + gh + 4, 0, 1, C_MUTED, C_BG, b);
-    plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)frequency1 / 1e6f));
+    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)frequency1 / 1e6f));
     l_text(gx + gw, gy + gh + 4, 2, 1, C_MUTED, C_BG, b);
   }
   freq_t mf = l_chart_mf();
   if (L.have && n > 1 && frequency1 > frequency0) {
     l_curve(gx, gy, gw, gh, top10 / 10.0f, grid, gcol, ng, gx + (int)((float)(mf - frequency0) * (gw - 2) / (float)(frequency1 - frequency0) + 0.5f));
     float v = l_swr_at(mf);
-    plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)mf / 1e6f));
+    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)mf / 1e6f));
     l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-    if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR HIGH");
+    if (v < 10.0f) plot_printf(b, sizeof b, l_tr("SWR %.2f"), ARG_F(v)); else strcpy(b, "SWR HIGH");
     l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
   } else for (int k = 0; k < ng; k++) l_fill(gx, grid[k], gw, 1, gcol[k]);
   l_keys("MENU", "ZOOM-", "ZOOM+", "BANDS");
@@ -1133,13 +1187,13 @@ static void l_smith_screen(void) {
     l_fill(L_SM_X0 + l_sm_old[L.marker][0] - 2, L_SM_Y0 + l_sm_old[L.marker][1] - 2, 5, 5, C_TEXT);  // the marker
     float re = measured[0][L.marker][0], im = measured[0][L.marker][1];
     float d = (1.0f - re) * (1.0f - re) + im * im, v = dt_swr_point(L.marker);
-    plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)getFrequency(L.marker) / 1e6f));
+    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)getFrequency(L.marker) / 1e6f));
     l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-    if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR HIGH");
+    if (v < 10.0f) plot_printf(b, sizeof b, l_tr("SWR %.2f"), ARG_F(v)); else strcpy(b, "SWR HIGH");
     l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
     if (d > 1e-6f) {
       float r = 50.0f * (1.0f - re * re - im * im) / d, x = 100.0f * im / d;
-      plot_printf(b, sizeof b, "%.1f %c j%.1f ohm", ARG_F(r), x < 0 ? '-' : '+', ARG_F(x < 0 ? -x : x));
+      plot_printf(b, sizeof b, l_tr("%.1f %c j%.1f ohm"), ARG_F(r), x < 0 ? '-' : '+', ARG_F(x < 0 ? -x : x));
       l_textf(8, L_BAR_H + 26, 0, 1, C_TEXT, C_BG, 140, b);
       l_textf(L_W - 8, L_BAR_H + 26, 2, 1, C_MUTED, C_BG, 80, x < 0 ? "capacitive" : "inductive");
     } else {                                                                 // a perfect open: no impedance to show
@@ -1151,6 +1205,7 @@ static void l_smith_screen(void) {
 }
 #endif
 
+#ifndef L_NO_TUNE_HF
 static void l_hf_screen(void) {
   char b[24];
   l_title("HF OVERVIEW", NULL);
@@ -1187,9 +1242,9 @@ static void l_hf_screen(void) {
   if (!L.have || n < 2) { for (int k = 0; k < 4; k++) l_fill(gx, grid[k], gw, 1, gcol[k]); l_keys("MENU", NULL, NULL, "CHECK"); return; }
   l_curve(gx, gy, gw, gh, 4.0f, grid, gcol, 4, gx + L.marker * (gw - 2) / (n - 1));
   float v = dt_swr_point(L.marker);
-  plot_printf(b, sizeof b, "%.3f MHz", ARG_F((float)getFrequency(L.marker) / 1e6f));
+  plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)getFrequency(L.marker) / 1e6f));
   l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-  if (v < 10.0f) plot_printf(b, sizeof b, "SWR %.2f", ARG_F(v)); else strcpy(b, "SWR HIGH");
+  if (v < 10.0f) plot_printf(b, sizeof b, l_tr("SWR %.2f"), ARG_F(v)); else strcpy(b, "SWR HIGH");
   l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
   // Best SWR in each band, two columns of five
   for (int k = 0; k < L_HF_BANDS; k++) {
@@ -1202,6 +1257,7 @@ static void l_hf_screen(void) {
   l_keys("MENU", NULL, NULL, "CHECK");
 }
 
+#endif
 static void l_cable_screen(void) {
   char b[32];
   l_title("CABLE CHECK", NULL);
@@ -1238,7 +1294,7 @@ static void l_cable_screen(void) {
 static void l_coax_screen(void) {
   char b[40];
   bool feet = !(L_CFG_FLAGS & L_FLAG_METRES);
-  const char *u = feet ? "ft" : "m";
+  const char *u = l_tr(feet ? "ft" : "m");
   l_title("COAX TEST", NULL);
   if (!l_live || L.cx_step) l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
   else l_fill(0, 44, L_W, 62, C_BG);            // a jog step: only the length
@@ -1258,7 +1314,7 @@ static void l_coax_screen(void) {
     return;
   }
   if (L.cx_step == 1 || L.cx_step == 2) {
-    plot_printf(b, sizeof b, "Step %d of 2", L.cx_step);
+    plot_printf(b, sizeof b, l_tr("Step %d of 2"), L.cx_step);
     l_text(8, 28, 0, 1, C_MUTED, C_BG, b);
     l_text(8, 48, 0, 1, C_TEXT, C_BG, L.cx_step == 1 ? "Cable on PORT 1 (CH0), far end" : "Now put a SHORT on the far end");
     l_text(8, 70, 0, 4, C_ACCENT, C_BG, L.cx_step == 1 ? "OPEN" : "SHORTED");
@@ -1296,7 +1352,7 @@ static void l_coax_screen(void) {
     l_row(y, "LENGTH (YOURS)", b, C_TEXT); y += 16;
     if (vf < 0.3f || vf > 1.0f) { l_text(8, y + 4, 0, 1, C_WARN, C_BG, "That VF is unlikely: check the length."); y += 18; }
   } else { l_row(y, "VELOCITY FACTOR", "enter a length", C_MUTED); y += 16; }
-  plot_printf(b, sizeof b, "%.1f ns", ARG_F(L.cx.delay * 0.5e9f));
+  plot_printf(b, sizeof b, l_tr("%.1f ns"), ARG_F(L.cx.delay * 0.5e9f));
   l_row(y, "DELAY (ONE WAY)", b, C_TEXT); y += 24;
   l_text(8, y, 0, 1, C_MUTED, C_BG, "Z0 from open and short: needs no VF.");
   l_text(8, y + 14, 0, 1, C_MUTED, C_BG, "Most coax is 50 or 75 ohm.");
@@ -1307,7 +1363,7 @@ static void l_cal_step_screen(void) {
   char b[40];
   l_title("CALIBRATE", l_cal_ranges[L.cal_range].name);
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
-  plot_printf(b, sizeof b, "Step %d of 3", L.cal_step + 1);
+  plot_printf(b, sizeof b, l_tr("Step %d of 3"), L.cal_step + 1);
   l_text(8, 26, 0, 1, C_MUTED, C_BG, b);
   l_text(8, 46, 0, 1, C_TEXT, C_BG, "Attach the");
   l_text(8, 66, 0, 4, C_ACCENT, C_BG, l_cal_part[L.cal_step]);
@@ -1323,7 +1379,7 @@ static void l_cal_step_screen(void) {
     if (L.cal_warn == 4) {
       l_lines(8, 232, 1, C_WARN, 12, L.cal_step == 2 ? "OPEN and LOAD read alike:\nredo OPEN." : "The OPEN step read a LOAD:\nredo OPEN.");
     } else {
-      plot_printf(b, sizeof b, "That reads like %s.", looks[L.cal_warn]);
+      plot_printf(b, sizeof b, l_tr("That reads like %s."), l_tr(looks[L.cal_warn]));
       l_text(8, 232, 0, 1, C_WARN, C_BG, b);
       l_text(8, 244, 0, 1, C_WARN, C_BG, "Check the part.");
     }
@@ -1387,7 +1443,9 @@ static void l_render(void) {
     case LV_BANDS:     l_list("BANDS", DT_BAND_COUNT, l_band_label, l_band_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
     case LV_CAL_SETUP: l_list("CALIBRATE", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START"); break;
     case LV_CHECK:     l_check_screen(); break;
+#ifndef L_NO_TUNE_HF
     case LV_TUNE:      l_tune_screen(); break;
+#endif
     case LV_CHART:     l_chart_screen(); break;
 #ifdef DT_LITE_SMITH
     case LV_SMITH:     l_smith_screen(); break;
@@ -1397,7 +1455,9 @@ static void l_render(void) {
     case LV_CAL_STEP:  l_cal_step_screen(); break;
     case LV_CAL_DONE:  l_cal_done_screen(); break;
     case LV_ABOUT:     l_about_screen(); break;
+#ifndef L_NO_TUNE_HF
     case LV_HF:        l_hf_screen(); break;
+#endif
     case LV_KEYPAD:    l_keypad_screen(); break;
   }
 }
@@ -1417,8 +1477,10 @@ static void l_open_check(void) {
 
 static void l_back(void) {
   switch (L.view) {
+#ifndef L_NO_TUNE_HF
     case LV_TUNE: l_tune_leave(); l_go(LV_MENU, LM_TUNE); break;
     case LV_HF: if (dt_band >= 0) dt_select_band(dt_band); l_go(LV_MENU, LM_HF); break;
+#endif
     case LV_CAL_STEP: if (dt_band >= 0) dt_select_band(dt_band); l_go(LV_CAL_SETUP, L.cal_range); break;
     case LV_KEYPAD: l_go(L.kp_target ? LV_CHECK : LV_TUNE, 0); break;   // (Tune Mode keeps running under its number pad)
     case LV_COAX:
@@ -1449,15 +1511,22 @@ static void l_select(void) {
     case LV_MENU: case LV_SETTINGS:
       switch (L.view == LV_SETTINGS ? LM_GEN + L.sel : L.sel) {
         case LM_CHECK: l_open_check(); break;
+#ifndef L_NO_TUNE_HF
         case LM_TUNE:  l_tune_open(); break;
+#endif
         case LM_CHART: if (dt_band < 0) { l_go(LV_BANDS, 5); break; } l_open_band(dt_band); l_go(LV_CHART, 0); break;
 #ifdef DT_LITE_SMITH
         case LM_SMITH: if (dt_band < 0) { l_go(LV_BANDS, 5); break; } l_open_band(dt_band); l_go(LV_SMITH, 0); break;
 #endif
+#ifndef L_NO_TUNE_HF
         case LM_HF:    l_hf_open(); break;
+#endif
         case LM_CABLE: L.saved_coax = L_CFG_COAX; L.cab_done = 0; l_go(LV_CABLE, 0); break;
         case LM_COAX:  L.cx_step = 0; L.cx_err = 0; if (!L.cx_lstep) L.cx_lstep = 1; l_go(LV_COAX, 0); break;
         case LM_CAL:   l_go(LV_CAL_SETUP, 0); break;
+#ifdef DT_LITE_RU
+        case LM_LANG:  L_CFG_FLAGS ^= L_FLAG_RU; config_save(); L.dirty = true; break;   // switches at once, and is kept
+#endif
         case LM_SET:   l_go(LV_SETTINGS, 0); break;
         case LM_GEN:   config._band_mode = (config._band_mode + 1) % 3; si5351_set_band_mode(config._band_mode); config_save(); L.dirty = true; break;
         case LM_ROT:   L_CFG_FLAGS ^= L_FLAG_ROT_ALT; config_save(); l_rotate(); L.dirty = true; break;
@@ -1500,9 +1569,13 @@ static void l_select(void) {
     case LV_CHECK: dt_mode_cycle(1); L.dirty = true; break;   // jog push: next MODE (long push or MENU: back)
     case LV_CHART: L.scale = (L.scale + 1) % L_SCALES; L.dirty = true; break;   // jog push: next SWR scale
     case LV_SMITH: case LV_ABOUT: l_back(); break;
+#ifndef L_NO_TUNE_HF
     case LV_HF: l_hf_zoom(); break;
+#endif
     case LV_KEYPAD: l_kp_enter(1000000); break;  // jog push: MHz
+#ifndef L_NO_TUNE_HF
     case LV_TUNE: L.tune_step = (L.tune_step + 1) % L_TUNE_STEPS; L.live = true; break;
+#endif
     case LV_CABLE: l_cable_measure(); break;
     case LV_COAX:                                // jog push: the main key
       if (L.cx_step == 0) { L.cx_step = 1; L.dirty = true; }
@@ -1520,6 +1593,7 @@ static void l_move(int dir) {
     case LV_CHECK: l_band_step(dir); break;
     case LV_CHART: l_chart_step(dir); break;   // one point a click, 0.5 MHz at most; holding speeds up
     case LV_SMITH: case LV_HF: L.marker += dir * (sweep_points > 60 ? 2 : 1); L.live = true; break;
+#ifndef L_NO_TUNE_HF
     case LV_TUNE: {
       freq_t st = l_tune_steps[L.tune_step], f = L.tune_f;
       if (dir > 0 && f + st <= FREQUENCY_MAX) f += st;
@@ -1527,6 +1601,7 @@ static void l_move(int dir) {
       if (f != L.tune_f) { L.tune_f = f; l_tune_apply(); }
       break;
     }
+#endif
     case LV_CABLE: L_CFG_COAX = (L_CFG_COAX + L_COAX_COUNT + dir) % L_COAX_COUNT; L.dirty = true; break;
     case LV_COAX:
       if (L.cx_step == 0) {
@@ -1577,12 +1652,14 @@ static void l_key(int k) {
       if (k == 2) l_band_step(1);
       if (k == 3) { if (L.view == LV_CHECK && !l_cal_ok()) l_go(LV_CAL_SETUP, 0); else l_go(LV_BANDS, dt_band >= 0 ? dt_band : 0); }
       break;
+#ifndef L_NO_TUNE_HF
     case LV_TUNE:                                   // MENU, STEP, -, +
       if (k == 0) l_back();
       if (k == 1) { L.tune_step = (L.tune_step + 1) % L_TUNE_STEPS; L.live = true; }
       if (k == 2) l_move(-1);
       if (k == 3) l_move(1);
       break;
+#endif
     case LV_CABLE:                                  // MENU, COAX, M or FT, MEASURE
       if (k == 0) l_back();
       if (k == 1) l_move(1);
@@ -1627,10 +1704,12 @@ static void l_key(int k) {
       if (k == 2) l_kp_enter(1000);
       if (k == 3) l_kp_enter(1000000);
       break;
+#ifndef L_NO_TUNE_HF
     case LV_HF:                                     // MENU, -, -, CHECK (CAL when there is no HF calibration)
       if (k == 0) l_back();
       if (k == 3) l_hf_zoom();
       break;
+#endif
   }
 }
 
@@ -1648,7 +1727,9 @@ static void l_touch(int x, int y) {
     if (y >= L_KP_Y) l_kp_press(l_kp_keys[(y - L_KP_Y) / L_KP_ROW_H * 3 + x * 3 / L_W]);
     return;
   }
+#ifndef L_NO_TUNE_HF
   if (L.view == LV_TUNE && y >= 88 && y < 132) { l_kp_open(0); return; }   // tap FREQUENCY: type it
+#endif
   if (L.view == LV_CHECK) {
     // TARGET at y=116, MODE just under it (same layout as l_check_screen)
     if (y >= 116 && y < 130) { l_kp_open(1); return; }                     // tap TARGET: type it
@@ -1726,11 +1807,14 @@ static void dt_ui_input(void) {
 bool dt_ui_draw(uint16_t redraw) {
   if (!L.active) return false;
   if (redraw & REDRAW_PLOT) {
+#ifndef L_NO_TUNE_HF
     if (L.view == LV_TUNE) {
       dt_tune_read(&L.tune_swr, &L.tune_r, &L.tune_x);
       if (L.tune_swr < 50.0f && (!L.tune_best || L.tune_swr < L.tune_best)) L.tune_best = L.tune_swr;
       L.live = true;
-    } else if (L.view == LV_CHECK || L.view == LV_CHART || L.view == LV_SMITH || (L.view == LV_HF && L.hf_ok)) {
+    } else
+#endif
+    if (L.view == LV_CHECK || L.view == LV_CHART || L.view == LV_SMITH || (L.view == LV_HF && L.hf_ok)) {
       dt_analyze(&L.res);
       L.have = true;
       L.live = true;
@@ -1746,9 +1830,79 @@ void dt_ui_enter(void) {
   l_go(LV_MENU, LM_CHECK);
 }
 
+//------------------------------------------------------------------------------
+// Start-up show (make ... SPLASH=1): an old computer's boot log, typed out a letter
+// at a time in green, a progress bar, then the logo. About 3 s; any key, the jog
+// or a touch skips it. Lines go through l_tr first, so Russian types out too.
+//------------------------------------------------------------------------------
+#ifdef DT_LITE_SPLASH
+#ifndef L_SPLASH_SHOT
+#define L_SPLASH_SHOT(n) do {} while (0)   // the simulator takes frames here
+#endif
+#define C_TERM  RGB565(70, 255, 110)       // phosphor green
+#define C_TERM2 RGB565(30, 120, 50)        // dim green
+static bool l_skip(void) { return get_buttons() || touch_check() != EVT_TOUCH_NONE; }
+#define L_SPL_WAIT(ms) do { chThdSleepMilliseconds(ms); if (l_skip()) return; } while (0)
+static void l_splash(void) {
+  static const char *const lab[6] = {"SWEEP ENGINE", "WARMING UP TUBES", "CLOCK GENERATOR", "LOOKING FOR ANTENNA", "CALIBRATION", "COFFEE"};
+  static const char *const st[6]  = {"[ OK ]", "[ OK ]", "[ OK ]", "[ OK ]", "TRUST ME", "LOW"};
+  char b[40];
+  l_fill(0, 0, L_W, L_H, C_BG);
+  l_text(6, 8, 0, 1, C_TERM2, C_BG, "DIPSTICK BIOS  v0.17");
+  l_fill(6, 24, L_W - 12, 1, C_TERM2);
+  int y = 44;
+  for (int i = 0; i < 6; i++, y += 30) {
+    // Typed a letter at a time, a block cursor after it
+    const char *t = l_tr(lab[i]);
+    int n = (int)strlen(t), w = 0;
+    b[0] = '>'; b[1] = ' ';
+    for (int k = 1; k <= n && k < (int)sizeof b - 3; k++) {
+      memcpy(b + 2, t, k); b[k + 2] = 0;
+      w = l_text(6, y, 0, 1, C_TERM, C_BG, b);
+      l_fill(8 + w, y, 6, 11, C_TERM);
+      L_SPL_WAIT(9);
+      l_fill(8 + w, y, 6, 11, C_BG);
+    }
+    // Dots out to the status, then the status
+    const char *s = l_tr(st[i]);
+    int sx = L_W - 6 - l_width_f(&dt_font_smallb, s);
+    for (int x = 12 + w, k = 0; x < sx - 6; x += 5, k++) { l_fill(x, y + 8, 2, 2, C_TERM2); if (k & 1) L_SPL_WAIT(3); }
+    L_SPL_WAIT(90);
+    l_text(sx, y, 0, 1, i < 4 ? C_TERM : i == 4 ? C_ACCENT : C_BAD, C_BG, s);
+  }
+  L_SPLASH_SHOT(1);
+  // Progress bar
+  y += 14;
+  int bw = L_W - 12 - 44;
+  l_fill(6, y, bw, 12, C_TERM2); l_fill(7, y + 1, bw - 2, 10, C_BG);
+  for (int p = 0; p <= 100; p += 4) {
+    l_fill(8, y + 2, (bw - 4) * p / 100, 8, C_TERM);
+    plot_printf(b, sizeof b, "%d%%", p);
+    l_textf(L_W - 6, y, 2, 1, C_TERM, C_BG, 38, b);
+    L_SPL_WAIT(16);
+  }
+  L_SPLASH_SHOT(2);
+  L_SPL_WAIT(150);
+  // The logo, and READY with a blinking cursor
+  l_fill(0, 0, L_W, L_H, C_BG);
+  l_text(L_W / 2, 118, 1, 4, C_ACCENT, C_BG, "DIPSTICK");
+  l_text(L_W / 2, 152, 1, 1, C_TERM2, C_BG, "LITE  ZOOM");
+  for (int k = 0; k < 5; k++) {
+    int w = l_text(L_W / 2, 196, 1, 1, C_TERM, C_BG, "READY.");
+    l_fill(L_W / 2 + w / 2 + 3, 196, 6, 11, (k & 1) ? C_BG : C_TERM);
+    if (k == 2) L_SPLASH_SHOT(3);
+    L_SPL_WAIT(110);
+  }
+}
+#undef L_SPL_WAIT
+#endif
+
 void dt_ui_start(void) {
   dt_itu_apply(l_itu_load());
   dt_ui_enter();
+#ifdef DT_LITE_SPLASH
+  l_splash();
+#endif
   int b = (int)(L_CFG_BAND & 0x1F) - 1;
   if (b >= 0 && b < DT_BAND_COUNT && dt_band_cal_slot(b) >= 0) {
     l_open_band(b);                              // the band is kept either way: Antenna Check opens on it

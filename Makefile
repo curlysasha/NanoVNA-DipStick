@@ -263,6 +263,14 @@ endif
 ifeq ($(SMITH),1)
  UDEFS+= -DDT_LITE_SMITH
 endif
+# DipStick Lite with a start-up show: make TARGET=F072 SPLASH=1
+ifeq ($(SPLASH),1)
+ UDEFS+= -DDT_LITE_SPLASH
+endif
+# DipStick Lite with Russian (Menu -> Language): make TARGET=F072 RU=1
+ifeq ($(RU),1)
+ UDEFS+= -DDT_LITE_RU
+endif
 # DipStick Lite without Tune Mode and HF Overview on the menu: make TARGET=F072 LEAN=1
 ifeq ($(LEAN),1)
  UDEFS+= -DDT_LITE_LEAN

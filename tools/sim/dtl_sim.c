@@ -378,6 +378,8 @@ static long l_decoded;            // pixels l_text decoded (see L_COUNT in dtl_u
 #define L_COUNT(n) (l_decoded += (n))
 static const char *sim_keys[4];   // the soft key labels as last drawn (see L_KEYS_HOOK in dtl_ui.c)
 #define L_KEYS_HOOK(k) memcpy(sim_keys, (k), sizeof sim_keys)
+static void sim_splash_shot(int n);   // frames of the start-up show (see L_SPLASH_SHOT in dtl_ui.c)
+#define L_SPLASH_SHOT(n) sim_splash_shot(n)
 #include "../../vna_modules/dtl_ui.c"
 #undef main
 
@@ -416,6 +418,7 @@ static void live_check(const char *name) {
   snprintf(m, sizeof m, "%s: sweep redraw matches a full redraw", name); expect(m, memcmp(fb_live, fb, sizeof fb) == 0);
 }
 static void screen(const char *name) { lite_overflow = 0; L.dirty = true; l_render(); shot(name); expect(name, lite_overflow == 0); }
+static void sim_splash_shot(int n) { char nm[32]; snprintf(nm, sizeof nm, "splash_%d", n); shot(nm); }
 
 
 // l_text decodes each character pixel about once, however many strips the
@@ -638,6 +641,7 @@ int main(int argc, char **argv) {
   attached = PART_ANTENNA; loop_once();
   keyl("MENU"); expect("MENU goes back to the menu on Smith Chart", L.view == LV_MENU && L.sel == LM_SMITH);
 #endif
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
   printf("3b. HF Overview (an EFHW for 40/20/15/10 m)\n");
   {
     typeof(res[0]) keep = res[0];
@@ -684,10 +688,13 @@ int main(int argc, char **argv) {
     n_res = 1; res[0] = keep;
     l_open_band(5);
   }
+#endif
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
   printf("4. Tune Mode\n");
   long_push(); L.sel = LM_TUNE; push(); loop_once(); loop_once();
   expect("tune open", L.view == LV_TUNE && L.tune_f > 14000000 && L.tune_f < 14400000); live_check("tune");
   jog(1); live_check("tune after a step"); screen("tune");
+#endif
   printf("4b. Jog held: keeps going\n");
   {
     long_push(); l_go(LV_BANDS, 0);           // a list longer than the menu, now that it is short (issue #97)
@@ -698,10 +705,12 @@ int main(int argc, char **argv) {
     long_push(); L.sel = LM_CHART; push(); loop_once();
     { int m = L.marker; jog_hold(-1, 1400); printf("     chart marker held 1.4 s: %d points\n", m - L.marker);
       expect("SWR Chart marker keeps moving when held", m - L.marker >= 6); }
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
     long_push(); L.sel = LM_TUNE; push(); loop_once();
     { freq_t f0 = L.tune_f; jog_hold(1, 5000); int n = (int)((L.tune_f - f0) / l_tune_steps[L.tune_step]);
       printf("     Tune held 5 s: %d steps\n", n);
       expect("held 5 s in Tune: speeds up (more than 50 steps)", n > 50); }
+#endif
     long_push(); L.sel = LM_CHECK; push(); loop_once();
     { int b = dt_band, sv = config_saves; jog_hold(1, 2000);
       expect("Antenna Check band: no repeat (each band is saved)", dt_band == (b + 1) % DT_BAND_COUNT && config_saves <= sv + 1); }
@@ -814,6 +823,7 @@ int main(int argc, char **argv) {
     loop_once(); tap(120, L_BAR_H + (SX(LM_TOUCH) - L.top) * L_ROW_H + L_ROW_H / 2);
     expect("touch calibration by a tap starts only once the finger is up", L.view == LV_SETTINGS && L.sel == SX(LM_TOUCH) && touch_cal_runs == runs + 2 && touch_cal_finger_down == 0 && rotation == L_ROT_PORTRAIT);
     jog(-1); expect("the jog still works after it (nothing left waiting for a release)", L.sel == SX(LM_TOUCH) - 1); }
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
   printf("6a. A touch held over USB does not block a console command (issue #93)\n");
   { for (int g = 0; g < 4 && L.view != LV_MENU; g++) long_push();
     L.top = 0; L.sel = 0; L.dirty = true; loop_once();
@@ -840,6 +850,7 @@ int main(int argc, char **argv) {
   keyl("BACK"); expect("BACK on About: Settings, on About", L.view == LV_SETTINGS && L.sel == SX(LM_ABOUT));
   for (int g = 0; g < 4 && L.view != LV_MENU; g++) long_push();
   L.view = LV_BANDS; L.sel = 20; screen("bands");
+#endif
   printf("6b. Power on: last band (default) or menu\n");
   {
     l_open_band(5); L.view = LV_MENU;
@@ -893,14 +904,13 @@ int main(int argc, char **argv) {
     l_open_band(5); l_go(LV_CHECK, 0); loop_once(); loop_once();   // its SWR graph reaches into that strip
     long_push(); expect("back on the menu", L.view == LV_MENU);
     int ink = 0; for (int y = y0; y < L_KEYS_Y; y++) for (int x = 0; x < L_W; x++) if (fb[y][x][0] | fb[y][x][1] | fb[y][x][2]) ink++;
-#ifdef DT_LITE_SMITH
-    expect("under the list: only MORE BELOW (Settings is the ninth row on the Smith build, issue #118)", ink > 0 && LM_MAIN_N > L_ROWS);
+    if (LM_MAIN_N > L_ROWS) {   // the Smith build without LEAN: Settings is the ninth row
+    expect("under the list: only MORE BELOW (Settings is the ninth row on the Smith build, issue #118)", ink > 0);
     { L.sel = LM_MAIN_N - 1; L.dirty = true; l_render();
       expect("at the last row the list has scrolled and Settings is on screen", L.top == LM_MAIN_N - L_ROWS && L.sel == LM_SET);
       screen("menu_more_above"); L.sel = 0; L.top = 0; L.dirty = true; l_render(); }
-#else
-    expect("nothing left over from Antenna Check under the list", ink == 0 && LM_MAIN_N <= L_ROWS);
-#endif
+    } else
+    expect("nothing left over from Antenna Check under the list", ink == 0);
     screen("menu_strip_clear");
     L.sel = 0; L.top = 0; L.dirty = true; l_render();
     uint8_t fl = L_CFG_FLAGS, bd = L_CFG_BAND;
@@ -946,6 +956,7 @@ int main(int argc, char **argv) {
     keyl("MHz"); expect("a number far too big is refused, not wrapped round", L.view == LV_KEYPAD && L.kp_err && dt_target_freq == 14300000);
     keyl("RESET"); expect("RESET: the target back to the mode's frequency", L.view == LV_CHECK && dt_target_freq == centre);
     tap(120, 140); expect("a tap on MODE still steps the mode", L.view == LV_CHECK);
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
     l_tune_open(); loop_once();
     freq_t before = L.tune_f;
     tap(120, 100); if (L.dirty || L.live) l_render();
@@ -959,6 +970,7 @@ int main(int argc, char **argv) {
     KP("<9000"); keyl("MHz"); expect("9000 MHz is refused as too high", L.view == LV_KEYPAD && L.kp_err && L.tune_f == 7074000);
     long_push(); expect("a long push goes back to Tune Mode", L.view == LV_TUNE && L.tune_f == 7074000);
     long_push(); expect("...and from there to the menu", L.view == LV_MENU);
+#endif
 #undef KP
   }
   printf("10c. Leaving a screen puts its press-twice states back\n");
@@ -980,10 +992,14 @@ int main(int argc, char **argv) {
     tap(210, 300); expect("...and a tap where the way out would be (bottom right) does nothing", L.view == LV_MENU && L.sel == 0);
     WAYOUT("Antenna Check",          l_go(LV_CHECK, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_CHECK);
     WAYOUT("Band list",              l_go(LV_BANDS, 0),                                    "MENU", L.view == LV_MENU);
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
     WAYOUT("Tune Mode",              l_tune_open(),                                        "MENU", L.view == LV_MENU && L.sel == LM_TUNE);
+#endif
     WAYOUT("SWR Chart",              l_go(LV_CHART, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_CHART);
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
     WAYOUT("HF Overview",            l_hf_open(),                                          "MENU", L.view == LV_MENU && L.sel == LM_HF);
     l_hf_open(); L.dirty = true; l_render(); expect("HF Overview: the key that opens the band in Antenna Check reads CHECK", sim_keys[3] && !strcmp(sim_keys[3], "CHECK"));
+#endif
     WAYOUT("Cable Check",            l_go(LV_CABLE, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_CABLE);
     WAYOUT("Coax Test, length step", (L.cx_step = 0, l_go(LV_COAX, 0)),                    "MENU", L.view == LV_MENU && L.sel == LM_COAX);
     WAYOUT("Coax Test, open step",   (L.cx_step = 1, l_go(LV_COAX, 0)),                    "BACK", L.view == LV_COAX && L.cx_step == 0);
@@ -994,8 +1010,10 @@ int main(int argc, char **argv) {
     WAYOUT("Settings",               l_go(LV_SETTINGS, 0),                                 "MENU", L.view == LV_MENU && L.sel == LM_SET);
     WAYOUT("About",                  l_go(LV_ABOUT, 0),                                    "BACK", L.view == LV_SETTINGS && L.sel == SX(LM_ABOUT));
     WAYOUT("Target number pad",      (l_go(LV_CHECK, 0), l_kp_open(1)),                    "BACK", L.view == LV_CHECK);
+#ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build
     WAYOUT("Tune number pad",        (l_tune_open(), l_kp_open(0)),                        "BACK", L.view == LV_TUNE);
     l_back();
+#endif
 #ifdef DT_LITE_SMITH
     WAYOUT("Smith Chart",            l_go(LV_SMITH, 0),                                    "MENU", L.view == LV_MENU && L.sel == LM_SMITH);
 #endif
@@ -1049,6 +1067,68 @@ int main(int argc, char **argv) {
     attached = PART_ANTENNA; l_go(LV_MENU, 0);
   }
   fails += golden_finish(argc, argv);
+#ifdef DT_LITE_SPLASH
+  printf("15. Start-up show\n");
+  { systime_t t0 = sim_now; lite_overflow = 0; l_splash();
+    printf("     %u ms\n", (unsigned)(sim_now - t0));
+    expect("the show runs about 2 to 3 s, drawing only on the screen", sim_now - t0 > 1800 && sim_now - t0 < 3200 && lite_overflow == 0);
+    shot("splash_end");
+    hold_mask = BUTTON_UP; hold_until = sim_now + 100000; t0 = sim_now; l_splash(); hold_until = 0;
+    expect("a key held skips it at once", sim_now - t0 < 100);
+    L.dirty = true; l_render(); }
+#endif
+#ifdef DT_LITE_RU
+  printf("14. Russian (Menu -> Language)\n");
+  {
+    // Every translation must fit where it is drawn: keys a quarter of the screen,
+    // the rest the screen less its margins
+    int wide = 0;
+    for (int i = 0; i < L_RU_KEYS_N; i++) {
+      int w = l_width_f(&dt_font_smallb, l_ru_keys[i][1]);
+      if (w > L_W / 4 - 6) { printf("     key too wide: %s (%d px)\n", l_ru_keys[i][0], w); wide++; }
+    }
+    for (int i = 0; i < L_RU_TEXT_N; i++) {
+      const char *ru = l_ru_text[i][1];
+      for (const char *p = ru; *p; ) {                    // each line on its own
+        int w = l_width_f(&dt_font_smallb, p);
+        if (w > L_W - 16) { printf("     text too wide in small: %s (%d px)\n", l_ru_text[i][0], w); wide++; }
+        while (*p && *p != '\n') p++;
+        if (*p) p++;
+      }
+    }
+    expect("every Russian key and line fits the screen in the small font", wide == 0);
+    l_go(LV_MENU, 0); L.sel = LM_LANG; L.dirty = true; l_render();
+    expect("the menu shows Language EN", !strcmp(l_menu_value(LM_LANG), "EN"));
+    { int sv = config_saves; push();
+      expect("one press: Russian, and it is kept", L_RU && config_saves == sv + 1 && L.view == LV_MENU); }
+    screen("ru_menu");
+    l_go(LV_SETTINGS, 0); screen("ru_settings");
+    l_go(LV_BANDS, DT_BAND_LORA_FIRST + 1); screen("ru_bands");
+    l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHECK, 0); loop_once(); loop_once(); screen("ru_check_lora");
+    l_open_band(5); l_go(LV_CHECK, 0); res[0].fr = 14.10e6; loop_once(); loop_once(); screen("ru_check");
+    keyl("ZOOM+"); keyl("ZOOM+"); keyl("ZOOM+"); keyl("ZOOM+"); loop_once(); screen("ru_check_dip_below");
+    l_open_band(5); l_go(LV_CHART, 0); loop_once(); screen("ru_chart");
+#ifdef DT_LITE_SMITH
+    l_go(LV_SMITH, 0); loop_once(); screen("ru_smith");
+#endif
+    l_go(LV_CABLE, 0); screen("ru_cable");
+    cab_len = 4.0; cab_end = 1; keyl("MEASURE"); screen("ru_cable_measured");
+    L.cx_step = 0; l_go(LV_COAX, 0); screen("ru_coax_length");
+    L.cx_step = 1; l_go(LV_COAX, 0); screen("ru_coax_open");
+    L.cx_step = 2; l_go(LV_COAX, 0); screen("ru_coax_short");
+    l_go(LV_CAL_SETUP, 2); screen("ru_cal_setup");
+    L.cal_range = 0; L.cal_step = 1; L.cal_warn = 1; l_go(LV_CAL_STEP, 0); screen("ru_cal_step_warn");
+    L.cal_bad = 0; l_go(LV_CAL_DONE, 0); screen("ru_cal_done");
+    l_go(LV_CHECK, 0); l_kp_open(1); screen("ru_keypad");
+    l_go(LV_ABOUT, 0); screen("ru_about");
+#ifdef DT_LITE_SPLASH
+    l_splash(); shot("ru_splash_end");
+#endif
+    l_go(LV_MENU, LM_LANG); push();
+    expect("one more press: English again", !L_RU && !strcmp(l_menu_value(LM_LANG), "EN"));
+    L.cal_warn = 0; L.cal_step = 0; l_open_band(5); l_go(LV_MENU, 0);
+  }
+#endif
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
 }
