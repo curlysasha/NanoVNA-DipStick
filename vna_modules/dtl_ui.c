@@ -46,7 +46,7 @@ void lcd_set_rotation(uint8_t r);
 #define C_BAD    RGB565(255, 60, 60)
 #define C_KEY    RGB565(40, 40, 40)
 
-enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL_SETUP, LV_CAL_STEP, LV_CAL_DONE, LV_ABOUT, LV_HF, LV_SMITH, LV_KEYPAD, LV_SETTINGS };
+enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL_SETUP, LV_CAL_STEP, LV_CAL_DONE, LV_ABOUT, LV_HF, LV_SMITH, LV_KEYPAD, LV_SETTINGS, LV_SHOP };
 // PC link: USB or the board's serial pins, the stock CONNECTION setting. A unit
 // that had it on SERIAL before DipStick went in answers nothing over USB, and
 // the stock menu that changes it is gone (issue #20), so the menu lists it.
@@ -72,6 +72,14 @@ enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL
 #define LM_TUNE_S "Tune Mode",
 #define LM_HF_S   "HF Overview",
 #endif
+#ifdef DT_LITE_SHOP    // make SHOP=1: Buy an antenna, the last row of the main menu: a QR code to the shop
+#define LM_SHOP_E LM_SHOP,
+#define LM_SHOP_S "Buy an antenna",
+#else
+#define LM_SHOP (-5)
+#define LM_SHOP_E
+#define LM_SHOP_S
+#endif
 #ifdef DT_LITE_RU      // make RU=1: Language on the main menu, one press switches it
 #define LM_LANG_E LM_LANG,
 #define LM_LANG_S "Language",
@@ -82,11 +90,11 @@ enum { LV_MENU, LV_CHECK, LV_BANDS, LV_TUNE, LV_CHART, LV_CABLE, LV_COAX, LV_CAL
 #endif
 // One table for both lists: the main menu is the entries up to Settings, and
 // the Settings list is the ones after it (LM_GEN on), as on the H4 (issue #97)
-enum { LM_CHECK, LM_TUNE_E LM_CHART, LM_SMITH_E LM_HF_E LM_CABLE, LM_COAX, LM_CAL, LM_LANG_E LM_SET, LM_GEN, LM_ROT, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
+enum { LM_CHECK, LM_TUNE_E LM_CHART, LM_SMITH_E LM_HF_E LM_CABLE, LM_COAX, LM_CAL, LM_LANG_E LM_SET, LM_SHOP_E LM_GEN, LM_ROT, LM_JOG, LM_PWR, LM_ITU, LM_LINK, LM_TOUCH, LM_DFU, LM_ABOUT, LM_COUNT };
 #define LM_MAIN_N  LM_GEN                  // entries on the main menu
 #define LM_SET_N   (LM_COUNT - LM_GEN)     // entries under Settings
 static const char *const l_menu[LM_COUNT] = {
-  "Antenna Check", LM_TUNE_S "SWR Chart", LM_SMITH_S LM_HF_S "Cable Check", "Coax Test", "Calibrate", LM_LANG_S "Settings", "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
+  "Antenna Check", LM_TUNE_S "SWR Chart", LM_SMITH_S LM_HF_S "Cable Check", "Coax Test", "Calibrate", LM_LANG_S "Settings", LM_SHOP_S "Generator", "Screen", "Jog", "Power on", "ITU region", "PC link", "Touch cal", "Firmware", "About"
 };
 
 // ITU region, coded as on the H4: 0 or 1 = Region 2, 2 = Region 1, 3 = Region 3
@@ -106,9 +114,11 @@ static const l_calrange_t l_cal_ranges[] = {
   {"HF ALL",       1500000,   31000000, 0},
   {"VHF/UHF",     45000000,  475000000, 1},
   {"LoRa/33cm",  700000000, 1000000000, 2},   // local build: from 700 MHz, for new antennas that dip low
+#ifndef DT_LITE_LEAN    // LEAN: no ADS-B range, for the flash (the ADS-B bands then show NO CAL)
   {"ADS-B",      940000000, 1120000000, 3},   // 978 and 1090 (chevybowtie, pull request #104)
+#endif
 };
-#define L_CAL_PRESETS 4
+#define L_CAL_PRESETS ((int)(sizeof l_cal_ranges / sizeof l_cal_ranges[0]))
 static const uint8_t l_cal_type[3] = {CAL_OPEN, CAL_SHORT, CAL_LOAD};
 static const char *const l_cal_part[3] = {"OPEN", "SHORT", "LOAD"};
 
@@ -802,7 +812,11 @@ static const char *l_menu_value(int i) {
 static const char *l_set_label(int i) { return l_menu[LM_GEN + i]; }
 static const char *l_set_value(int i) { return l_menu_value(LM_GEN + i); }
 static const char *l_cal_value(int i) {
-  static const char *const span[L_CAL_PRESETS] = {"1.5-31 MHz", "45-475 MHz", "700-1000", "940-1120"};
+  static const char *const span[] = {"1.5-31 MHz", "45-475 MHz", "700-1000",
+#ifndef DT_LITE_LEAN
+    "940-1120",
+#endif
+  };
   return span[i];
 }
 static const char *l_band_label(int i) { return dt_bands[i].name; }
@@ -1401,6 +1415,54 @@ static void l_cal_done_screen(void) {
   l_keys("MENU", "REDO", NULL, "CHECK");
 }
 
+#ifdef DT_LITE_SHOP
+//------------------------------------------------------------------------------
+// Buy an antenna: the shop's icon and wordmark, a QR code to its site, the address
+// (pictures in dtl_shop.h, from tools/dtl_shop.py)
+//------------------------------------------------------------------------------
+#include "dtl_shop.h"
+#define C_SHOP_DARK   RGB565(0x12, 0x16, 0x19)
+#define C_SHOP_WHITE  RGB565(0xFA, 0xF9, 0xF5)
+#define C_SHOP_SIGNAL RGB565(0xFF, 0x65, 0x4A)
+// 1 bit a pixel, s x s screen pixels each; set pixels left of split in c0, the rest in c1
+static void l_bits(const uint8_t *bits, int stride, int w, int h, int x0, int y0, int s, int split, pixel_t c0, pixel_t c1) {
+  for (int r = 0; r < h; r++) {
+    const uint8_t *row = bits + r * stride;
+    for (int c = 0; c < w; ) {
+      if (!(row[c >> 3] & (0x80 >> (c & 7)))) { c++; continue; }
+      int e = c + 1;
+      while (e < w && (row[e >> 3] & (0x80 >> (e & 7))) && e != split) e++;
+      l_fill(x0 + c * s, y0 + r * s, (e - c) * s, s, c < split ? c0 : c1);
+      c = e;
+    }
+  }
+}
+static void l_shop_screen(void) {
+  l_title("BUY AN ANTENNA", NULL);
+  if (l_live) return;
+  l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
+  // The icon (2 bits a pixel: none, dark, white, accent) and the wordmark beside it
+  static const pixel_t pal[4] = {C_BG, C_SHOP_DARK, C_SHOP_WHITE, C_SHOP_SIGNAL};
+  int ix = (L_W - (L_SHOP_ICON + 8 + L_SHOP_WM_W)) / 2, iy = 26;
+  for (int r = 0; r < L_SHOP_ICON; r++)
+    for (int c = 0; c < L_SHOP_ICON; ) {
+      int v = (l_shop_icon[r * L_SHOP_ICON_STRIDE + (c >> 2)] >> (6 - 2 * (c & 3))) & 3, e = c + 1;
+      while (e < L_SHOP_ICON && ((l_shop_icon[r * L_SHOP_ICON_STRIDE + (e >> 2)] >> (6 - 2 * (e & 3))) & 3) == v) e++;
+      if (v) l_fill(ix + c, iy + r, e - c, 1, pal[v]);
+      c = e;
+    }
+  l_bits(l_shop_wm, L_SHOP_WM_STRIDE, L_SHOP_WM_W, L_SHOP_WM_H, ix + L_SHOP_ICON + 8, iy + (L_SHOP_ICON - L_SHOP_WM_H) / 2, 1,
+         L_SHOP_WM_SPLIT, C_SHOP_WHITE, C_SHOP_SIGNAL);
+  // The QR code, dark on white with its quiet zone of 4 modules
+  const int s = 5, qw = (L_SHOP_QR_N + 8) * s, qx = (L_W - qw) / 2, qy = 62;
+  l_fill(qx, qy, qw, qw, C_SHOP_WHITE);
+  l_bits(l_shop_qr, L_SHOP_QR_STRIDE, L_SHOP_QR_N, L_SHOP_QR_N, qx + 4 * s, qy + 4 * s, s, L_SHOP_QR_N, C_BG, C_BG);
+  l_text(L_W / 2, qy + qw + 6, 1, 2, C_SHOP_WHITE, C_BG, "meshpunkt.ru");
+  l_text(L_W / 2, qy + qw + 30, 1, 1, C_MUTED, C_BG, "868 MHz antennas for Meshtastic");
+  l_keys("MENU", NULL, NULL, NULL);
+}
+#endif
+
 static void l_about_screen(void) {
   l_title("ABOUT", NULL);
   l_fill(0, L_BAR_H, L_W, L_KEYS_Y - L_BAR_H, C_BG);
@@ -1455,6 +1517,9 @@ static void l_render(void) {
     case LV_CAL_STEP:  l_cal_step_screen(); break;
     case LV_CAL_DONE:  l_cal_done_screen(); break;
     case LV_ABOUT:     l_about_screen(); break;
+#ifdef DT_LITE_SHOP
+    case LV_SHOP:      l_shop_screen(); break;
+#endif
 #ifndef L_NO_TUNE_HF
     case LV_HF:        l_hf_screen(); break;
 #endif
@@ -1488,6 +1553,7 @@ static void l_back(void) {
       l_go(LV_MENU, LM_COAX); break;
     case LV_SETTINGS: l_go(LV_MENU, LM_SET); break;
     case LV_ABOUT: l_go(LV_SETTINGS, LM_ABOUT - LM_GEN); break;
+    case LV_SHOP: l_go(LV_MENU, LM_SHOP); break;
     case LV_CABLE: l_save_coax(); l_go(LV_MENU, LM_CABLE); break;
     case LV_BANDS: case LV_CHECK: case LV_CHART: case LV_SMITH: case LV_CAL_SETUP: case LV_CAL_DONE:
       l_go(LV_MENU, L.view == LV_CHECK ? LM_CHECK : L.view == LV_CHART ? LM_CHART : L.view == LV_SMITH ? LM_SMITH :
@@ -1526,6 +1592,9 @@ static void l_select(void) {
         case LM_CAL:   l_go(LV_CAL_SETUP, 0); break;
 #ifdef DT_LITE_RU
         case LM_LANG:  L_CFG_FLAGS ^= L_FLAG_RU; config_save(); L.dirty = true; break;   // switches at once, and is kept
+#endif
+#ifdef DT_LITE_SHOP
+        case LM_SHOP:  l_go(LV_SHOP, 0); break;
 #endif
         case LM_SET:   l_go(LV_SETTINGS, 0); break;
         case LM_GEN:   config._band_mode = (config._band_mode + 1) % 3; si5351_set_band_mode(config._band_mode); config_save(); L.dirty = true; break;
@@ -1568,7 +1637,7 @@ static void l_select(void) {
     case LV_CAL_DONE: l_open_check(); break;
     case LV_CHECK: dt_mode_cycle(1); L.dirty = true; break;   // jog push: next MODE (long push or MENU: back)
     case LV_CHART: L.scale = (L.scale + 1) % L_SCALES; L.dirty = true; break;   // jog push: next SWR scale
-    case LV_SMITH: case LV_ABOUT: l_back(); break;
+    case LV_SMITH: case LV_ABOUT: case LV_SHOP: l_back(); break;
 #ifndef L_NO_TUNE_HF
     case LV_HF: l_hf_zoom(); break;
 #endif
@@ -1697,7 +1766,7 @@ static void l_key(int k) {
       if (k == 1) l_cal_begin(L.cal_range);
       if (k == 3) l_open_check();
       break;
-    case LV_ABOUT: if (k == 0) l_back(); break;
+    case LV_ABOUT: case LV_SHOP: if (k == 0) l_back(); break;
     case LV_KEYPAD:                                 // BACK, RESET (the target only), kHz, MHz
       if (k == 0) l_back();
       if (k == 1 && L.kp_target) { dt_mode_apply(); l_go(LV_CHECK, 0); }

@@ -800,7 +800,8 @@ int main(int argc, char **argv) {
   }
   // issue #97: the settings live under Settings, as on the H4
   for (int g = 0; g < 4 && L.view != LV_MENU; g++) long_push();
-  expect("main menu: the screens, Calibrate, then Settings", l_list_len() == LM_MAIN_N && !strcmp(l_menu_label(LM_MAIN_N - 1), "Settings") && LM_MAIN_N <= L_ROWS + 1);
+  expect("main menu: the screens, Calibrate, then Settings (then Buy an antenna, SHOP=1)", l_list_len() == LM_MAIN_N && !strcmp(l_menu_label(LM_SET), "Settings") &&
+         (LM_SET == LM_MAIN_N - 1 || (LM_SHOP == LM_MAIN_N - 1 && LM_SET == LM_MAIN_N - 2)) && LM_MAIN_N <= L_ROWS + 1 + (LM_SHOP >= 0));
   L.sel = LM_SET; push(); expect("Settings opens its own list", L.view == LV_SETTINGS && L.sel == 0 && l_list_len() == LM_SET_N);
   expect("Settings lists Generator to About", !strcmp(l_set_label(0), "Generator") && !strcmp(l_set_label(LM_SET_N - 1), "About"));
   long_push(); expect("long push in Settings: the main menu, on Settings", L.view == LV_MENU && L.sel == LM_SET);
@@ -907,7 +908,7 @@ int main(int argc, char **argv) {
     if (LM_MAIN_N > L_ROWS) {   // the Smith build without LEAN: Settings is the ninth row
     expect("under the list: only MORE BELOW (Settings is the ninth row on the Smith build, issue #118)", ink > 0);
     { L.sel = LM_MAIN_N - 1; L.dirty = true; l_render();
-      expect("at the last row the list has scrolled and Settings is on screen", L.top == LM_MAIN_N - L_ROWS && L.sel == LM_SET);
+      expect("at the last row the list has scrolled and the last entry is on screen", L.top == LM_MAIN_N - L_ROWS && L.sel == LM_MAIN_N - 1);
       screen("menu_more_above"); L.sel = 0; L.top = 0; L.dirty = true; l_render(); }
     } else
     expect("nothing left over from Antenna Check under the list", ink == 0);
@@ -1020,6 +1021,7 @@ int main(int argc, char **argv) {
 #undef WAYOUT
     L.cx_step = 0; l_go(LV_MENU, 0);
   }
+#ifndef DT_LITE_LEAN   // LEAN: no ADS-B calibration range
   printf("12. ADS-B 978 and 1090 (from chevybowtie's pull request #104)\n");
   {
     expect("26 bands, ADS-B 978 and 1090 last", DT_BAND_COUNT == 26 && !strcmp(dt_bands[24].name, "ADS-B 978") && !strcmp(dt_bands[25].name, "ADS-B 1090"));
@@ -1034,6 +1036,7 @@ int main(int argc, char **argv) {
     screen("adsb_check_1090");
     expect("978 has a calibration too", dt_band_cal_slot(24) >= 0);
   }
+#endif
   printf("13. Cable Check on a short cable (issue #113)\n");
   {
     for (int r = 0; r < 2; r++) if (!slot_used[r]) {           // HF and VHF/UHF calibrated
@@ -1076,6 +1079,14 @@ int main(int argc, char **argv) {
     hold_mask = BUTTON_UP; hold_until = sim_now + 100000; t0 = sim_now; l_splash(); hold_until = 0;
     expect("a key held skips it at once", sim_now - t0 < 100);
     L.dirty = true; l_render(); }
+#endif
+#ifdef DT_LITE_SHOP
+  printf("16. Buy an antenna\n");
+  { l_go(LV_MENU, 0); L.sel = LM_SHOP; push();
+    expect("the last menu row opens it", L.view == LV_SHOP && LM_SHOP == LM_MAIN_N - 1);
+    screen("shop");
+    keyl("MENU"); expect("MENU goes back to its row", L.view == LV_MENU && L.sel == LM_SHOP);
+    L.sel = LM_SHOP; push(); push(); expect("a jog push goes back too", L.view == LV_MENU); }
 #endif
 #ifdef DT_LITE_RU
   printf("14. Russian (Menu -> Language)\n");
@@ -1121,6 +1132,9 @@ int main(int argc, char **argv) {
     L.cal_bad = 0; l_go(LV_CAL_DONE, 0); screen("ru_cal_done");
     l_go(LV_CHECK, 0); l_kp_open(1); screen("ru_keypad");
     l_go(LV_ABOUT, 0); screen("ru_about");
+#ifdef DT_LITE_SHOP
+    l_go(LV_SHOP, 0); screen("ru_shop");
+#endif
 #ifdef DT_LITE_SPLASH
     l_splash(); shot("ru_splash_end");
 #endif

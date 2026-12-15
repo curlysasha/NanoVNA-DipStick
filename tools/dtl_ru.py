@@ -95,6 +95,9 @@ TEXT = [
     ('SWEEP ENGINE', 'ДВИЖОК РАЗВЁРТКИ'), ('WARMING UP TUBES', 'ПРОГРЕВ ЛАМП'), ('CLOCK GENERATOR', 'ГЕНЕРАТОР'),
     ('LOOKING FOR ANTENNA', 'ПОИСК АНТЕННЫ'), ('CALIBRATION', 'КАЛИБРОВКА'), ('COFFEE', 'КОФЕ'),
     ('TRUST ME', 'ВЕРЮ'), ('LOW', 'МАЛО'), ('READY.', 'ГОТОВ.'),
+    # Buy an antenna
+    ('Buy an antenna', 'Купить антенну'), ('BUY AN ANTENNA', 'КУПИТЬ АНТЕННУ'),
+    ('868 MHz antennas for Meshtastic', 'Антенны 868 МГц для Meshtastic'),
     # Number pad
     ('Type it, then press kHz or MHz.', 'Введите и нажмите кГц или МГц.'), ('Outside this band\'s sweep', 'Вне развёртки диапазона'),
 ]

@@ -263,6 +263,10 @@ endif
 ifeq ($(SMITH),1)
  UDEFS+= -DDT_LITE_SMITH
 endif
+# DipStick Lite with Buy an antenna (a QR code to the shop): make TARGET=F072 SHOP=1
+ifeq ($(SHOP),1)
+ UDEFS+= -DDT_LITE_SHOP
+endif
 # DipStick Lite with a start-up show: make TARGET=F072 SPLASH=1
 ifeq ($(SPLASH),1)
  UDEFS+= -DDT_LITE_SPLASH
