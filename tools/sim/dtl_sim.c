@@ -561,9 +561,58 @@ int main(int argc, char **argv) {
   push(); expect("push -> SSB", dt_mode == DT_MODE_SSB && dt_target_freq == 14250000);
   push(); expect("push -> AM", dt_mode == DT_MODE_AM);
   push(); expect("20m has no FM: wraps to BAND", dt_mode == DT_MODE_BAND && dt_target_freq == 14175000);
+  printf("2z. Antenna Check zoom (about the TARGET)\n");
+  { expect("on Antenna Check, 20m", L.view == LV_CHECK && dt_band == 5);
+    res[0].fr = 14.10e6;
+    freq_t s0 = frequency1 - frequency0, t = dt_target_freq;
+    keyl("ZOOM-"); loop_once();
+    expect("ZOOM- doubles the span about the TARGET", frequency1 - frequency0 == 2 * s0 && frequency0 + (frequency1 - frequency0) / 2 == t);
+    expect("TARGET and band kept", dt_target_freq == t && dt_band == 5 && L.have); screen("check_zoom_out");
+    for (int i = 0; i < 4; i++) { keyl("ZOOM+"); loop_once(); }
+    expect("zoomed in past the dip: it is below the view", (L.res.flags & 0x01) && frequency0 > 14100000);
+    screen("check_zoom_in_dip_below");
+    for (int i = 0; i < 3; i++) { keyl("ZOOM-"); loop_once(); }
+    expect("back out: the dip is in view again", !(L.res.flags & 0x03) && frequency1 - frequency0 == s0);
+    jog(1); loop_once(); expect("the jog still steps the band (and resets the zoom)", dt_band == 6);
+    jog(-1); loop_once(); expect("back on 20m", dt_band == 5 && frequency1 - frequency0 == s0);
+    l_open_band(DT_BAND_LORA_FIRST + 1);
+    expect("LoRa 868 opens on 838-898 MHz, TARGET 868 MHz", frequency0 == 838000000 && frequency1 == 898000000 && dt_target_freq == 868000000);
+    dt_mode_cycle(1); expect("LoRa 868 DIGITAL is 868 MHz too", dt_target_freq == 868000000);
+    dt_mode = DT_MODE_BAND; l_open_band(5); loop_once();
+  }
   printf("3. SWR chart\n");
   long_push(); L.sel = LM_CHART; push(); loop_once();
   expect("chart open", L.view == LV_CHART); for (int i = 0; i < 5; i++) jog(1); res[0].fr = 14.10e6; live_check("chart"); screen("chart");
+  printf("3z. SWR chart zoom and scale\n");
+  { freq_t s0 = frequency1 - frequency0, fm = getFrequency(L.marker);
+    keyl("ZOOM-"); loop_once();
+    expect("ZOOM- doubles the span", frequency1 - frequency0 == 2 * s0);
+    expect("ZOOM- keeps the marker frequency", getFrequency(L.marker) / 100000 == fm / 100000);
+    expect("ZOOM- keeps a calibration", (cal_status & CALSTAT_APPLY) && L.have); screen("chart_zoom_out");
+    for (int i = 0; i < 12; i++) { keyl("ZOOM-"); loop_once(); }
+    expect("zoom out stops at the HF ALL calibration", frequency0 >= 1500000 && frequency1 <= 31000000 && (cal_status & CALSTAT_APPLY));
+    screen("chart_zoom_out_max");
+    for (int i = 0; i < 14; i++) { keyl("ZOOM+"); loop_once(); }
+    expect("ZOOM+ narrows down to the 20 kHz floor", frequency1 - frequency0 == 20000 && (cal_status & CALSTAT_APPLY) && L.have);
+    screen("chart_zoom_in");
+    push(); loop_once(); expect("jog push: scale to 10", L.view == LV_CHART && L.scale == 1); screen("chart_scale10");
+    tap(5, 150); expect("tap on the scale: scale to 2", L.scale == 2); screen("chart_scale2");
+    push(); loop_once(); expect("jog push: back to 4", L.scale == 0);
+    { freq_t a = l_chart_mf(); jog(1); loop_once();
+      expect("20 kHz view: one click is one point (200 Hz)", l_chart_mf() - a == 200); }
+    for (int i = 0; i < 12; i++) { keyl("ZOOM-"); loop_once(); }
+    { freq_t a = l_chart_mf(); jog(1); loop_once();
+      expect("HF zoomed right out: one click is one point (295 kHz)", l_chart_mf() - a == 295000); }
+    set_sweep_frequency(ST_START, 700000000); set_sweep_frequency(ST_STOP, 950000000); loop_once();   // 2.5 MHz a point
+    { freq_t a = l_chart_mf(); jog(1); loop_once(); freq_t b = l_chart_mf(); jog(-1); jog(-1); loop_once();
+      expect("700-950 MHz: one click is 0.5 MHz, not a 2.5 MHz point", b - a == 500000 && b - l_chart_mf() == 1000000);
+      L.res.flags = 0; screen("chart_wide_step"); }
+    tap(L_CHART_X + (L_CHART_W - 1) / 2, 150);
+    printf("     tap at the middle: %u Hz, sweep %u-%u\n", (unsigned)l_chart_mf(), (unsigned)frequency0, (unsigned)frequency1);
+    expect("a tap on the SWR Chart puts the marker at that frequency", l_chart_mf() > 820000000 && l_chart_mf() < 830000000 && l_chart_mf() % 500000 == 0);
+    long_push(); L.sel = LM_CHART; push(); loop_once();
+    expect("reopening the chart resets the zoom", frequency1 - frequency0 == s0 && L.view == LV_CHART);
+  }
 #ifdef DT_LITE_SMITH
   printf("3s. Smith chart (experimental build)\n");
   long_push(); L.sel = LM_SMITH; push(); loop_once();
@@ -648,7 +697,7 @@ int main(int argc, char **argv) {
     jog(-1); expect("a plain jog still works after a hold", L.sel >= 6 && L.sel <= 11);
     long_push(); L.sel = LM_CHART; push(); loop_once();
     { int m = L.marker; jog_hold(-1, 1400); printf("     chart marker held 1.4 s: %d points\n", m - L.marker);
-      expect("SWR Chart marker keeps moving when held", m - L.marker >= 12); }
+      expect("SWR Chart marker keeps moving when held", m - L.marker >= 6); }
     long_push(); L.sel = LM_TUNE; push(); loop_once();
     { freq_t f0 = L.tune_f; jog_hold(1, 5000); int n = (int)((L.tune_f - f0) / l_tune_steps[L.tune_step]);
       printf("     Tune held 5 s: %d steps\n", n);

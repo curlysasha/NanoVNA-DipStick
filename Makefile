@@ -263,6 +263,10 @@ endif
 ifeq ($(SMITH),1)
  UDEFS+= -DDT_LITE_SMITH
 endif
+# DipStick Lite without Tune Mode and HF Overview on the menu: make TARGET=F072 LEAN=1
+ifeq ($(LEAN),1)
+ UDEFS+= -DDT_LITE_LEAN
+endif
 #Enable if use RTC and need auto select source LSE or LSI
 UDEFS+= -DVNA_AUTO_SELECT_RTC_SOURCE
 # DipStick debug build (crash screen + dtlog): make TARGET=F303 DT_DEBUG=1

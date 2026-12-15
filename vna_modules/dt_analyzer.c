@@ -38,7 +38,7 @@ const dt_band_t dt_bands[DT_BAND_COUNT] = {
   {1240000000U, 1300000000U, "23cm"},
   // LoRa / ISM (Meshtastic, sensors, gateways)
   {433050000, 434790000, "LoRa 433"},
-  {863000000, 870000000, "LoRa 868"},
+  {853000000, 883000000, "LoRa 868"},   // local build: centred on 868, so the view is 838-898 MHz (the band plus half each side)
   {902000000, 928000000, "LoRa 915"},
   // Other services (antenna checks)
   {118000000, 137000000, "Airband"},
@@ -101,7 +101,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* 33cm  */ {902100000UL,        0, 902100000UL,         0,927500000UL },
     /* 23cm  */ {1296100000UL,       0,1296100000UL,         0,1294500000UL },
     /* LoRa433*/{        0, 433920000UL,         0,         0,         0 },
-    /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
+    /* LoRa868*/{        0, 868000000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
     /* MURS  */ {        0,         0,         0,         0, 153210000UL },
@@ -131,7 +131,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* 33cm  */ {902100000UL,        0, 902100000UL,         0,927500000UL },
     /* 23cm  */ {1296100000UL,       0,1296100000UL,         0,1294500000UL },
     /* LoRa433*/{        0, 433920000UL,         0,         0,         0 },
-    /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
+    /* LoRa868*/{        0, 868000000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
     /* MURS  */ {        0,         0,         0,         0, 153210000UL },
@@ -161,7 +161,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* 33cm  */ {902100000UL,        0, 902100000UL,         0,927500000UL },
     /* 23cm  */ {1296100000UL,       0,1296100000UL,         0,1294500000UL },
     /* LoRa433*/{        0, 433920000UL,         0,         0,         0 },
-    /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
+    /* LoRa868*/{        0, 868000000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
     /* MURS  */ {        0,         0,         0,         0, 153210000UL },

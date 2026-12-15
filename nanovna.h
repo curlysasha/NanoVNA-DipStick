@@ -119,6 +119,15 @@
 #undef DT_LITE_VERSION
 #define DT_LITE_VERSION "Lite 0.17-smith"
 #endif
+// Local build with SWR Chart zoom (make ... LEAN=1): marked so the About screen tells it apart
+#if defined(__DT_LITE__) && defined(DT_LITE_LEAN)
+#undef DT_LITE_VERSION
+#ifdef DT_LITE_SMITH
+#define DT_LITE_VERSION "Lite 0.17-smith-zoom"
+#else
+#define DT_LITE_VERSION "Lite 0.17-zoom"
+#endif
+#endif
 // Add Z normalization feature
 //#define __VNA_Z_RENORMALIZATION__
 
