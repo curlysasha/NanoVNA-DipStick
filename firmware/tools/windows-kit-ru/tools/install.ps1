@@ -26,6 +26,8 @@ if (-not (ImageLooksValid $fw.FullName 98304)) { Line ''; Bad "$($fw.Name) не 
 if ($DryRun) { Line ''; Note 'Пробный запуск: на прибор ничего не будет записано.' }
 
 Line ''
+$fw = UpdateFirmware $fw
+Line ''
 Line "  Прошивка:  $($fw.Name)" White
 Line '  Сначала сохраню бэкап прибора, чтобы можно было вернуть всё как было.' Gray
 Line '  Только для 2,8" NanoVNA-H. Свободное ПО без гарантий.' DarkGray

@@ -887,10 +887,12 @@ static void l_curve(int gx, int gy, int gw, int gh, float top, const int16_t *gr
 
 // The calibration in use, in the calibration list's colours: green when it is one made for a
 // range on the list, yellow when it is another, wider one (the factory's, or one ZOOM- has gone
-// on to past the band's edges), orange with none. (Not by where it came from: a unit's factory
-// slots can carry no "imported" mark.)
+// on to past the band's edges), orange with none. Red while ZOOM- shows more than any calibration
+// covers. (Not by where it came from: a unit's factory slots can carry no "imported" mark.)
 static pixel_t l_span_color(void) {
-  return !l_cal_ok() ? C_WARN : dt_cal_preset(cal_frequency0, cal_frequency1) ? C_GOOD : C_ACCENT;
+  if (!l_cal_ok()) return C_WARN;
+  if (frequency0 < cal_frequency0 || frequency1 > cal_frequency1) return C_BAD;   // past any calibration
+  return dt_cal_preset(cal_frequency0, cal_frequency1) ? C_GOOD : C_ACCENT;
 }
 // The span under a graph, start under its left edge and stop under its right, in that colour
 static void l_span(char *b, int x, int y, int w) {
@@ -952,11 +954,7 @@ static void l_check_screen(void) {
     else if (pct < 0.3f)         strcpy(b, "ON TARGET");
     else plot_printf(b, sizeof b, "%s %.1f%%", l_tr(ratio < 1.0f ? "SHORTEN" : "LENGTHEN"), ARG_F(pct));
     ac = pct < 0.3f && !(L.res.flags & 0x03) ? C_GOOD : C_ACCENT;
-    if (L.res.flags & 0x03) {                    // the lowest SWR sits on an edge of the view
-      bool edge = l_cal_ok() && ((L.res.flags & 0x01) ? frequency0 <= cal_frequency0 : frequency1 >= cal_frequency1);
-      sub = edge ? "Dip off the calibrated range."
-                 : "Dip off the view: press ZOOM-.";
-    }
+    if (L.res.flags & 0x03) sub = "Dip off the view: press ZOOM-.";   // the lowest SWR on an edge of the view (ZOOM- goes past any calibration now)
   } else if (ok) { strcpy(b, "NO DIP"); sub = "Dummy load, lossy coax or broadband."; }
   l_textf(8, y, 0, 2, ac, C_BG, L_W - 16, b);
   l_textf(8, y + 24, 0, 1, C_MUTED, C_BG, L_W - 16, sub);
@@ -1081,7 +1079,8 @@ static freq_t l_zoom_lo(freq_t c, freq_t *span, freq_t lim0, freq_t lim1) {
 // The calibration: the band's own while it covers the view, else the narrowest that does, so
 // ZOOM- goes on past the band's edges on a wider one (as the factory 0.05-1500 MHz) and ZOOM+
 // comes back to the band's. Never another narrow one: that changed the readings on ZOOM+ and
-// then capped ZOOM- at its edges. With none to cover, the view stays inside the one in use.
+// then capped ZOOM- at its edges. With none to cover, the view goes on anyway on the one in use,
+// whose edge points then stand for what lies past them: the span under the graph goes red.
 static bool l_zoom(freq_t c, int dir) {
   if (frequency1 <= frequency0) return false;
   freq_t span = frequency1 - frequency0;
@@ -1091,7 +1090,15 @@ static bool l_zoom(freq_t c, int dir) {
   int slot = dt_band_view_slot(dt_band);         // (both zooming screens open on a band only)
   const properties_t *p = get_properties(slot);   // (NULL for -1, as for any id past the last slot)
   if (!p || p->_cal_frequency0 > lo || p->_cal_frequency1 < lo + span) slot = dt_cal_slot_for(lo, lo + span);
-  if (slot < 0 && l_cal_ok() && cal_frequency1 > cal_frequency0) lo = l_zoom_lo(c, &span, cal_frequency0, cal_frequency1);
+  // None holds the view about c (a stock full calibration ends at 900 MHz, short of a view about
+  // 868): the narrowest that is long enough and has c in it, with the view moved inside it
+  for (int i = 0; slot < 0 && i < SAVEAREA_MAX; i++) {
+    const properties_t *q = get_properties(i);
+    if (q && (q->_cal_status & CALSTAT_APPLY) && q->_cal_frequency0 <= c && q->_cal_frequency1 >= c &&
+        q->_cal_frequency1 - q->_cal_frequency0 >= span) slot = i;
+  }
+  p = get_properties(slot);
+  if (p) lo = l_zoom_lo(c, &span, p->_cal_frequency0, p->_cal_frequency1);
   freq_t hi = lo + span;
   if (lo == frequency0 && hi == frequency1) return false;
   if (slot >= 0) load_properties(slot);

@@ -605,9 +605,9 @@ int main(int argc, char **argv) {
     expect("ZOOM- keeps the marker frequency", getFrequency(L.marker) / 100000 == fm / 100000);
     expect("ZOOM- keeps a calibration", (cal_status & CALSTAT_APPLY) && L.have); screen("chart_zoom_out");
     for (int i = 0; i < 12; i++) { keyl("ZOOM-"); loop_once(); }
-    expect("zoom out stops at the HF ALL calibration", frequency0 >= 1500000 && frequency1 <= 31000000 && (cal_status & CALSTAT_APPLY));
+    expect("zoom out goes on past every calibration, to the whole range: red", frequency0 == FREQUENCY_MIN && frequency1 == FREQUENCY_MAX && (cal_status & CALSTAT_APPLY) && l_span_color() == C_BAD);
     screen("chart_zoom_out_max");
-    for (int i = 0; i < 14; i++) { keyl("ZOOM+"); loop_once(); }
+    for (int i = 0; i < 20; i++) { keyl("ZOOM+"); loop_once(); }
     expect("ZOOM+ narrows down to the 20 kHz floor", frequency1 - frequency0 == 20000 && (cal_status & CALSTAT_APPLY) && L.have);
     screen("chart_zoom_in");
     push(); loop_once(); expect("jog push: scale to 10", L.view == LV_CHART && L.scale == 1); screen("chart_scale10");
@@ -615,9 +615,9 @@ int main(int argc, char **argv) {
     push(); loop_once(); expect("jog push: back to 4", L.scale == 0);
     { freq_t a = l_chart_mf(); jog(1); loop_once();
       expect("20 kHz view: one click is one point (200 Hz)", l_chart_mf() - a == 200); }
-    for (int i = 0; i < 12; i++) { keyl("ZOOM-"); loop_once(); }
+    for (int i = 0; i < 10; i++) { keyl("ZOOM-"); loop_once(); }
     { freq_t a = l_chart_mf(); jog(1); loop_once();
-      expect("HF zoomed right out: one click is one point (295 kHz)", l_chart_mf() - a == 295000); }
+      expect("HF zoomed out to 20.48 MHz: one click is one point (204.8 kHz)", l_chart_mf() - a == 204800); }
     set_sweep_frequency(ST_START, 700000000); set_sweep_frequency(ST_STOP, 950000000); loop_once();   // 2.5 MHz a point
     { freq_t a = l_chart_mf(); jog(1); loop_once(); freq_t b = l_chart_mf(); jog(-1); jog(-1); loop_once();
       expect("700-950 MHz: one click is 0.5 MHz, not a 2.5 MHz point", b - a == 500000 && b - l_chart_mf() == 1000000);
@@ -1230,10 +1230,15 @@ int main(int argc, char **argv) {
     expect("ZOOM+ stays on 700-1000, not the narrow 860-880", cal_frequency0 == 700000000 && cal_frequency1 == 1000000000 && frequency1 - frequency0 < 1000000 && l_span_color() == C_GOOD);
     for (int i = 0; i < 3; i++) { keyl("ZOOM-"); loop_once(); }
     expect("ZOOM- back on 700-1000", cal_frequency0 == 700000000 && cal_frequency1 == 1000000000);
-    for (int i = 0; i < 12; i++) { keyl("ZOOM-"); loop_once(); }
+    int yellow = 0;
+    for (int i = 0; i < 12; i++) {
+      keyl("ZOOM-"); loop_once();
+      if (cal_frequency1 == 1500000000 && l_span_color() == C_ACCENT) yellow = 1;
+      if (yellow == 1 && frequency1 > 1300000000) { screen("chart_zoom_out_factory_yellow"); yellow = 2; }
+    }
     printf("     zoomed out: %u-%u on %u-%u\n", (unsigned)frequency0, (unsigned)frequency1, (unsigned)cal_frequency0, (unsigned)cal_frequency1);
-    expect("ZOOM- goes past 700-1000, on the factory 0.05-1500, to all of it", cal_frequency1 == 1500000000 && frequency0 == 50000 && frequency1 == 1500000000);
-    expect("the span under the graph says so: yellow", l_span_color() == C_ACCENT);
+    expect("ZOOM- goes past 700-1000 on the factory 0.05-1500: yellow", yellow);
+    expect("and on past that, to the whole range: red", frequency0 == FREQUENCY_MIN && frequency1 == FREQUENCY_MAX && cal_frequency1 == 1500000000 && l_span_color() == C_BAD);
     screen("chart_zoom_out_factory");
     for (int ru = 0; ru < 2; ru++) {                // the large header's worst case, in both languages
 #ifndef DT_LITE_RU
@@ -1256,6 +1261,25 @@ int main(int argc, char **argv) {
     screen("check_zoom_out_factory");
     l_go(LV_MENU, LM_CHECK); push(); loop_once();
     expect("reopened from the menu: the band's view and calibration", cal_frequency0 == 700000000 && l_span_color() == C_GOOD && frequency0 == 838000000);
+    slot_used[0] = slot_used[1] = false; l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHART, 0); loop_once();
+    for (int i = 0; i < 3; i++) { keyl("ZOOM-"); loop_once(); }
+    expect("only 700-1000: ZOOM- goes past it anyway, on it, red", cal_frequency0 == 700000000 && cal_frequency1 == 1000000000 && frequency1 - frequency0 > 300000000 && l_span_color() == C_BAD);
+    screen("chart_zoom_out_uncalibrated");
+    for (int i = 0; i < 3; i++) { keyl("ZOOM+"); loop_once(); }
+    expect("ZOOM+ back inside: green", frequency0 >= 700000000 && frequency1 <= 1000000000 && l_span_color() == C_GOOD);
+    // A stock full calibration ends at 900 MHz: no view about 868 wider than 300 MHz fits in it
+    { properties_t k0 = slots[0]; slots[0]._cal_frequency1 = slots[0]._frequency1 = 900000000; slot_used[0] = true;
+      l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHART, 0); loop_once();
+      for (int i = 0; i < 3; i++) { keyl("ZOOM-"); loop_once(); }
+      printf("     stock 0.05-900: %u-%u on %u-%u\n", (unsigned)frequency0, (unsigned)frequency1, (unsigned)cal_frequency0, (unsigned)cal_frequency1);
+      expect("stock 0.05-900: ZOOM- to 480 MHz moves the view inside it (420-900), yellow", frequency0 == 420000000 && frequency1 == 900000000 && cal_frequency1 == 900000000 && l_span_color() == C_ACCENT);
+      screen("chart_zoom_out_stock900");
+      keyl("ZOOM-"); loop_once();
+      expect("wider than it: red", frequency1 - frequency0 == 960000000 && l_span_color() == C_BAD);
+      for (int i = 0; i < 2; i++) { keyl("ZOOM+"); loop_once(); }
+      expect("ZOOM+ to 240 MHz: back on 700-1000, green", frequency0 >= 700000000 && frequency1 <= 1000000000 && frequency1 - frequency0 == 240000000 && l_span_color() == C_GOOD);
+      slots[0] = k0; }
+    slot_used[0] = slot_used[1] = true;
     slot_used[2] = false; l_open_band(DT_BAND_LORA_FIRST + 1);
     expect("no LoRa calibration made here: on the factory 700-950, yellow", cal_frequency1 == 950000000 && l_span_color() == C_ACCENT);
     slot_used[0] = slot_used[1] = false; l_open_band(DT_BAND_LORA_FIRST + 1);

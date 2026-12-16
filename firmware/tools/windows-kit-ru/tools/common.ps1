@@ -182,6 +182,45 @@ function RunDfu([string]$arguments, [string]$label) {
   return $text
 }
 
+# Обновление: последний релиз на GitHub. Если его прошивка не та, что в наборе, предлагает скачать
+# только её (~100 КБ) в папку update; файл сверяется с SHA-256, которую публикует GitHub.
+# Без интернета или при любой ошибке остаётся прошивка из набора. Возвращает файл прошивки.
+$Repo = 'curlysasha/NanoVNA-DipStick'
+function UpdateFirmware($fw) {
+  $dir = Join-Path $Root 'update'
+  $prev = Get-ChildItem -Path $dir -Filter 'NanoVNA-H_DipStick-Lite-*.bin' -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($prev -and (ImageLooksValid $prev.FullName 98304)) { $fw = $prev }   # скачанная в прошлый раз
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+    $ua = @{ 'User-Agent' = 'DipStick-Lite-installer' }
+    Write-Host -NoNewline '  Проверяю обновления на GitHub...' -ForegroundColor Cyan
+    $r = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers $ua -TimeoutSec 15
+    ClearLine
+    $a = $r.assets | Where-Object { $_.name -like 'NanoVNA-H_DipStick-Lite-*.bin' } | Select-Object -First 1
+    if (-not $a -or "$($a.digest)" -notmatch '^sha256:([0-9a-f]{64})$') { Note 'Не удалось проверить обновления — ставлю прошивку из набора.'; return $fw }
+    $want = $Matches[1]
+    if ((Get-FileHash $fw.FullName -Algorithm SHA256).Hash.ToLower() -eq $want) { Ok 'Прошивка самая свежая'; return $fw }
+    $date = ([datetime]$a.updated_at).ToLocalTime().ToString('d MMMM yyyy')
+    Note "На GitHub есть новая версия прошивки (от $date)."
+    if (-not (Ask 'Скачать и поставить её?')) { return $fw }
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $dst = Join-Path $dir $a.name; $tmp = "$dst.part"
+    Write-Host -NoNewline '  Скачиваю...' -ForegroundColor Cyan
+    Invoke-WebRequest $a.browser_download_url -OutFile $tmp -Headers $ua -UseBasicParsing -TimeoutSec 60
+    ClearLine
+    if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -ne $want -or -not (ImageLooksValid $tmp 98304)) {
+      Remove-Item $tmp -ErrorAction SilentlyContinue
+      Bad 'Скачанный файл не совпал с контрольной суммой — ставлю прошивку из набора.'; return $fw
+    }
+    Get-ChildItem -Path $dir -Filter '*.bin' -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
+    Move-Item -Force $tmp $dst
+    Ok "Скачано и проверено: update\$($a.name)"
+    return (Get-Item $dst)
+  } catch {
+    ClearLine; Note 'Нет связи с GitHub — ставлю прошивку из набора.'; return $fw
+  }
+}
+
 # После прошивки: ждёт, пока прибор перезагрузится, и спрашивает его версию по USB
 function CheckBoot([int]$seconds = 20) {
   $t0 = Get-Date; $i = 0; $port = $null
