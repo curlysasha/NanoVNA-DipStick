@@ -54,7 +54,8 @@ function WaitKey([string]$t = 'Нажмите любую клавишу, что�
   try { [void][Console]::ReadKey($true) } catch { }
 }
 
-function Quit([int]$code) { WaitKey; exit $code }
+# Свои коды выхода — 0 или 10 и больше: по ним .bat отличает наш выход от сбоя самого PowerShell
+function Quit([int]$code) { WaitKey; if ($code) { exit (10 + $code) } else { exit 0 } }
 
 function Ask([string]$q) {                     # да / нет, по умолчанию да
   Write-Host "  $q " -ForegroundColor White -NoNewline
@@ -63,7 +64,14 @@ function Ask([string]$q) {                     # да / нет, по умолч�
   return -not ($a -match '^\s*[nNнН]')
 }
 
-function DfuList { (& $Dfu -l 2>&1 | Out-String) }
+# dfu-util пишет «Cannot open DFU device» в поток ошибок. В Windows PowerShell 5.1 при
+# ErrorActionPreference = Stop это остановило бы скрипт, поэтому здесь его вывод — просто текст.
+function DfuList {
+  $old = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+  try { return ((& $Dfu -l 2>&1 | ForEach-Object { "$_" }) -join "`n") }
+  catch { return '' }
+  finally { $ErrorActionPreference = $old }
+}
 
 # Прибор в обычном режиме: COM-порт NanoVNA (VID 0483, PID 5740)
 function NormalModePort {

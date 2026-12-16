@@ -2,6 +2,17 @@
 # Запускается из install.bat. -WaitSeconds N: ждать прибор не дольше N секунд (0 — сколько угодно).
 # -DryRun: пробный запуск, на прибор ничего не пишется. -BackupOnly: только бэкап.
 param([int]$WaitSeconds = 0, [switch]$BackupOnly, [switch]$DryRun)
+# Что бы ни случилось, окно не закрывается молча: пишем, что произошло, и ждём клавишу
+trap {
+  Write-Host ''
+  Write-Host '  [ !! ] Неожиданная ошибка:' -ForegroundColor Red
+  Write-Host "         $_" -ForegroundColor Red
+  Write-Host '         Сфотографируйте это окно и напишите в Issues на GitHub.' -ForegroundColor Gray
+  Write-Host ''
+  Write-Host '  Нажмите любую клавишу, чтобы закрыть окно...' -ForegroundColor DarkGray
+  try { [void][Console]::ReadKey($true) } catch { }
+  exit 13
+}
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:NoWrite = [bool]$DryRun
 try { $Host.UI.RawUI.WindowTitle = 'DipStick Lite — установка' } catch { }

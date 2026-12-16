@@ -1,6 +1,17 @@
 ﻿# Возврат бэкапа, сделанного install.ps1, на 2,8" NanoVNA-H. Запускается из restore.bat.
 # -DryRun: пробный запуск, на прибор ничего не пишется.
 param([int]$WaitSeconds = 0, [switch]$DryRun)
+# Что бы ни случилось, окно не закрывается молча: пишем, что произошло, и ждём клавишу
+trap {
+  Write-Host ''
+  Write-Host '  [ !! ] Неожиданная ошибка:' -ForegroundColor Red
+  Write-Host "         $_" -ForegroundColor Red
+  Write-Host '         Сфотографируйте это окно и напишите в Issues на GitHub.' -ForegroundColor Gray
+  Write-Host ''
+  Write-Host '  Нажмите любую клавишу, чтобы закрыть окно...' -ForegroundColor DarkGray
+  try { [void][Console]::ReadKey($true) } catch { }
+  exit 13
+}
 . (Join-Path $PSScriptRoot 'common.ps1')
 $script:NoWrite = [bool]$DryRun
 try { $Host.UI.RawUI.WindowTitle = 'DipStick Lite — вернуть бэкап' } catch { }
