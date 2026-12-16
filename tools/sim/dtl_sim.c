@@ -1147,6 +1147,30 @@ int main(int argc, char **argv) {
     L.cal_warn = 0; L.cal_step = 0; l_open_band(5); l_go(LV_MENU, 0);
   }
 #endif
+#if defined(DT_SIM_README) && defined(DT_LITE_RU)
+  // Screenshots for README.md (gcc -DDT_SIM_README ...): Russian, a LoRa 868 antenna
+  printf("R. README screenshots\n");
+  {
+    L_CFG_FLAGS &= ~L_FLAG_EN; L_CFG_FLAGS |= L_FLAG_METRES;
+    l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_MENU, 0); screen("readme_menu");
+    l_go(LV_MENU, LM_CAL); push(); L.sel = 2; push();
+    attached = PART_OPEN; screen("readme_cal");
+    keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    expect("LoRa range calibrated", L.view == LV_CAL_DONE);
+    attached = PART_ANTENNA; n_res = 1; res[0].fr = 866.2e6; res[0].rr = 53; res[0].q = 9;
+    l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHECK, 0); loop_once(); loop_once(); screen("readme_check");
+    l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHART, 0); loop_once();
+    keyl("ZOOM-"); loop_once(); for (int i = 0; i < 6; i++) jog(-1); loop_once(); screen("readme_chart");
+#ifdef DT_LITE_SMITH
+    l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_SMITH, 0); loop_once(); screen("readme_smith");
+#endif
+    attached = PART_CABLE; cab_len = 5.0; cab_end = 1; l_go(LV_CABLE, 0); keyl("MEASURE"); screen("readme_cable");
+    attached = PART_ANTENNA;
+#ifdef DT_LITE_SPLASH
+    l_splash();
+#endif
+  }
+#endif
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
 }
