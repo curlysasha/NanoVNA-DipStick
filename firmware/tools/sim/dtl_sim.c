@@ -1180,6 +1180,14 @@ int main(int argc, char **argv) {
     l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHECK, 0); loop_once(); loop_once(); screen("readme_check");
     l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHART, 0); loop_once();
     keyl("ZOOM-"); loop_once(); for (int i = 0; i < 6; i++) jog(-1); loop_once(); screen("readme_chart");
+    { properties_t keep = slots[4]; bool ku = slot_used[4];     // a factory 0.05-1500 MHz: ZOOM- past 700-1000
+      slots[4] = (properties_t){50000, 1500000000, 50000, 1500000000, CALSTAT_APPLY, 101, 101, 0}; slot_used[4] = true;
+      keyl("ZOOM-"); loop_once();
+      expect("README: on 700-1000 still, green", l_span_color() == C_GOOD);
+      keyl("ZOOM-"); loop_once(); loop_once();
+      expect("README: past it on the factory one, yellow", cal_frequency1 == 1500000000 && l_span_color() == C_ACCENT);
+      screen("readme_chart_wide");
+      slots[4] = keep; slot_used[4] = ku; }
 #ifdef DT_LITE_SMITH
     l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_SMITH, 0); loop_once(); screen("readme_smith");
 #endif
