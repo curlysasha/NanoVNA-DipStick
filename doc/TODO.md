@@ -1,4 +1,4 @@
-# TODO (ветка lite-zoom-0.17, 2,8" NanoVNA-H)
+# TODO (2,8" NanoVNA-H)
 
 Флеш: занято 98 232 из 98 304 байт (свободно 72 байта) в сборке
 `make TARGET=F072 SMITH=1 LEAN=1 RU=1 SPLASH=1 SHOP=1`.
