@@ -151,7 +151,7 @@ static void set_trace_type(int t, int ty, int ch) { (void)ch; trace[t].type = ty
 static void set_trace_enable(int t, bool e) { trace[t].enabled = e; }
 static void plot_set_measure_mode(int m) { measure_mode = m; }
 static void request_to_redraw(int f) { (void)f; }
-static const properties_t *get_properties(int id) { return slot_used[id] ? &slots[id] : NULL; }
+static const properties_t *get_properties(int id) { return id >= 0 && id < SAVEAREA_MAX && slot_used[id] ? &slots[id] : NULL; }
 static void set_sweep_points(int n) { sweep_points = n; }
 static void set_sweep_frequency(int t, freq_t f) {
   if (t == ST_CW) { frequency0 = frequency1 = f; return; }
@@ -375,6 +375,8 @@ static void lcd_line(int x0, int y0, int x1, int y1) {
 void dt_enter(void);
 void dt_at_freq(freq_t f, float *s, float *r, float *x);
 #define main dt_unused_main
+#define __DT_LITE__                // as nanovna.h has it for the Lite build
+bool dt_cal_preset(freq_t lo, freq_t hi);   // in dtl_ui.c
 #include "../../vna_modules/dt_analyzer.c"
 #define __DFU_SOFTWARE_MODE__
 static int dfu_entered;
@@ -1206,6 +1208,51 @@ int main(int argc, char **argv) {
 #endif
     attached = PART_ANTENNA; }
 #endif
+  printf("Z. Zoom over a unit's calibrations: factory 0.05-1500 and 700-950, LoRa 700-1000 made here, a narrow 860-880\n");
+  { properties_t sv[SAVEAREA_MAX]; bool su[SAVEAREA_MAX]; memcpy(sv, slots, sizeof sv); memcpy(su, slot_used, sizeof su);
+    // (no "imported" mark on the factory slots, as on the unit this was found on)
+    slots[0] = (properties_t){50000, 1500000000, 50000, 1500000000, CALSTAT_APPLY, 101, 101, 0};
+    slots[1] = (properties_t){700000000, 950000000, 700000000, 950000000, CALSTAT_APPLY, 101, 101, 0};
+    slots[2] = (properties_t){700000000, 1000000000, 700000000, 1000000000, CALSTAT_APPLY, 101, 101, 0};
+    slots[3] = (properties_t){860000000, 880000000, 860000000, 880000000, CALSTAT_APPLY, 101, 101, 0};
+    for (int i = 0; i < SAVEAREA_MAX; i++) slot_used[i] = i < 4;
+    l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHART, 0); loop_once();
+    expect("LoRa 868 opens on its own 700-1000, not the narrower factory 700-950", cal_frequency0 == 700000000 && cal_frequency1 == 1000000000 && l_span_color() == C_GOOD);
+    for (int i = 0; i < 6; i++) { keyl("ZOOM+"); loop_once(); }
+    expect("ZOOM+ stays on 700-1000, not the narrow 860-880", cal_frequency0 == 700000000 && cal_frequency1 == 1000000000 && frequency1 - frequency0 < 1000000 && l_span_color() == C_GOOD);
+    for (int i = 0; i < 3; i++) { keyl("ZOOM-"); loop_once(); }
+    expect("ZOOM- back on 700-1000", cal_frequency0 == 700000000 && cal_frequency1 == 1000000000);
+    for (int i = 0; i < 12; i++) { keyl("ZOOM-"); loop_once(); }
+    printf("     zoomed out: %u-%u on %u-%u\n", (unsigned)frequency0, (unsigned)frequency1, (unsigned)cal_frequency0, (unsigned)cal_frequency1);
+    expect("ZOOM- goes past 700-1000, on the factory 0.05-1500, to all of it", cal_frequency1 == 1500000000 && frequency0 == 50000 && frequency1 == 1500000000);
+    expect("the span under the graph says so: yellow", l_span_color() == C_ACCENT);
+    screen("chart_zoom_out_factory");
+    for (int ru = 0; ru < 2; ru++) {                // the large header's worst case, in both languages
+#ifndef DT_LITE_RU
+      if (ru) break;
+#else
+      if (ru) L_CFG_FLAGS &= ~L_FLAG_EN; else L_CFG_FLAGS |= L_FLAG_EN;
+#endif
+      const char *hi = l_tr("SWR HIGH"), *mhz = strchr(l_tr("%.3f MHz"), ' ');
+      int wn = l_width_f(l_font(2, "1500.000"), "1500.000"), wu = l_width_f(l_font(1, mhz), mhz), wh = l_width_f(l_font(2, hi), hi);
+      printf("     header %s: 1500.000 %d + unit %d = %d of %d, \"%s\" %d of %d\n", ru ? "RU" : "EN", wn, wu, 8 + wn + wu, L_W - 8 - L_HEAD_SWR_W, hi, wh, L_HEAD_SWR_W);
+      expect("the header fits: 1500.000 MHz on the left, SWR HIGH on the right", 8 + wn + wu <= L_W - 8 - L_HEAD_SWR_W && wh <= L_HEAD_SWR_W);
+      L.dirty = true; screen(ru ? "chart_zoom_out_factory_ru" : "chart_zoom_out_factory_en");
+    }
+    for (int i = 0; i < 12; i++) { keyl("ZOOM+"); loop_once(); }
+    expect("ZOOM+ inside the band again: back on 700-1000", cal_frequency0 == 700000000 && cal_frequency1 == 1000000000 && l_span_color() == C_GOOD);
+    screen("chart_back_on_band_cal");
+    l_open_band(DT_BAND_LORA_FIRST + 1); l_go(LV_CHECK, 0); loop_once();
+    for (int i = 0; i < 3; i++) { keyl("ZOOM-"); loop_once(); }
+    expect("Antenna Check: ZOOM- past 700-1000 too, yellow span", cal_frequency1 == 1500000000 && frequency1 > 1000000000 && l_span_color() == C_ACCENT);
+    screen("check_zoom_out_factory");
+    l_go(LV_MENU, LM_CHECK); push(); loop_once();
+    expect("reopened from the menu: the band's view and calibration", cal_frequency0 == 700000000 && l_span_color() == C_GOOD && frequency0 == 838000000);
+    slot_used[2] = false; l_open_band(DT_BAND_LORA_FIRST + 1);
+    expect("no LoRa calibration made here: on the factory 700-950, yellow", cal_frequency1 == 950000000 && l_span_color() == C_ACCENT);
+    slot_used[0] = slot_used[1] = false; l_open_band(DT_BAND_LORA_FIRST + 1);
+    expect("no calibration at all: orange", l_span_color() == C_WARN);
+    memcpy(slots, sv, sizeof sv); memcpy(slot_used, su, sizeof su); }
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
 }

@@ -123,6 +123,13 @@ static const l_calrange_t l_cal_ranges[] = {
 #endif
 };
 #define L_CAL_PRESETS ((int)(sizeof l_cal_ranges / sizeof l_cal_ranges[0]))
+// A calibration made for a range on the list: the analyzer picks one of these first (a unit's
+// factory slots carry no "imported" mark, so a narrower factory one beat a LoRa calibration made here)
+bool dt_cal_preset(freq_t lo, freq_t hi) {
+  for (const l_calrange_t *r = l_cal_ranges; r < l_cal_ranges + L_CAL_PRESETS; r++)
+    if (lo == r->lo && hi == r->hi) return true;
+  return false;
+}
 static const uint8_t l_cal_type[3] = {CAL_OPEN, CAL_SHORT, CAL_LOAD};
 static const char *const l_cal_part[3] = {"OPEN", "SHORT", "LOAD"};
 
@@ -366,13 +373,14 @@ static void l_hline(int y, pixel_t c) { l_fill(0, y, L_W, 1, c); }
 static bool l_live;
 // Text in a fixed-width field: the text, then the rest of the field cleared,
 // so a shorter new value leaves nothing of the old one behind
-static void l_textf(int x, int y, int align, int size, pixel_t fg, pixel_t bg, int fw, const char *s) {
+static int l_textf(int x, int y, int align, int size, pixel_t fg, pixel_t bg, int fw, const char *s) {
   int w = l_text(x, y, align, size, fg, bg, s), h = l_font_h(size);
-  if (w >= fw) return;
+  if (w >= fw) return w;
   int x0 = align == 1 ? x - fw / 2 : align == 2 ? x - fw : x;
   int tx = align == 1 ? x - w / 2 : align == 2 ? x - w : x;
   if (tx > x0) l_fill(x0, y, tx - x0, h, bg);
   if (tx + w < x0 + fw) l_fill(tx + w, y, x0 + fw - tx - w, h, bg);
+  return w;
 }
 
 #ifndef ARG_F
@@ -877,6 +885,22 @@ static void l_curve(int gx, int gy, int gw, int gh, float top, const int16_t *gr
   }
 }
 
+// The calibration in use, in the calibration list's colours: green when it is one made for a
+// range on the list, yellow when it is another, wider one (the factory's, or one ZOOM- has gone
+// on to past the band's edges), orange with none. (Not by where it came from: a unit's factory
+// slots can carry no "imported" mark.)
+static pixel_t l_span_color(void) {
+  return !l_cal_ok() ? C_WARN : dt_cal_preset(cal_frequency0, cal_frequency1) ? C_GOOD : C_ACCENT;
+}
+// The span under a graph, start under its left edge and stop under its right, in that colour
+static void l_span(char *b, int x, int y, int w) {
+  pixel_t c = l_span_color();
+  plot_printf(b, 24, "%.3f", ARG_F((float)frequency0 / 1e6f));
+  l_text(x, y, 0, 1, c, C_BG, b);
+  plot_printf(b, 24, l_tr("%.3f MHz"), ARG_F((float)frequency1 / 1e6f));
+  l_text(x + w, y, 2, 1, c, C_BG, b);
+}
+
 static void l_check_screen(void) {
   char b[32];
   freq_t target = dt_target_freq ? dt_target_freq : get_sweep_frequency(ST_CENTER);
@@ -930,7 +954,7 @@ static void l_check_screen(void) {
     ac = pct < 0.3f && !(L.res.flags & 0x03) ? C_GOOD : C_ACCENT;
     if (L.res.flags & 0x03) {                    // the lowest SWR sits on an edge of the view
       bool edge = l_cal_ok() && ((L.res.flags & 0x01) ? frequency0 <= cal_frequency0 : frequency1 >= cal_frequency1);
-      sub = edge ? ((L.res.flags & 0x01) ? "Dip below the calibrated range." : "Dip above the calibrated range.")
+      sub = edge ? "Dip off the calibrated range."
                  : "Dip off the view: press ZOOM-.";
     }
   } else if (ok) { strcpy(b, "NO DIP"); sub = "Dummy load, lossy coax or broadband."; }
@@ -943,11 +967,7 @@ static void l_check_screen(void) {
   if (!l_live) {
     l_text(8, gy, 0, 1, C_MUTED, C_BG, "3");
     l_text(8, gy + gh / 2 - 5, 0, 1, C_MUTED, C_BG, "2");
-    // The span shown, as on SWR Chart: start under the left edge, stop under the right
-    plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
-    l_text(gx, gy + gh + 3, 0, 1, C_MUTED, C_BG, b);
-    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)frequency1 / 1e6f));
-    l_text(gx + gw, gy + gh + 3, 2, 1, C_MUTED, C_BG, b);
+    l_span(b, gx, gy + gh + 3, gw);
   }
   if (L.have && sweep_points > 1) {
     int mark = -1;
@@ -1006,6 +1026,8 @@ static const uint8_t l_scale_n[L_SCALES] = {4, 4, 3};
 // SWR Chart zoom about the marker: ZOOM+ halves the span, ZOOM- doubles it. The view stays inside
 // the calibration in use, so zooming out stops at its edges (HF ALL: 1.5 to 31 MHz).
 #define L_ZOOM_MIN 20000
+#define L_HEAD_SWR_W 102                    // "SWR HIGH" in the large figures, and no wider: 1500.000 MHz fits on the left
+#define L_HEAD_DROP 2                       // (the large figures' box is deeper below the baseline)
 // The SWR Chart marker sits on a frequency, not only on a sweep point, so a wide view still
 // steps finely: one jog click is one point, but never more than L_MF_STEP_MAX (0.5 MHz).
 #define L_MF_STEP_MAX 500000
@@ -1048,22 +1070,31 @@ static float l_swr_at(freq_t f) {
   return a + (c - a) * t;
 }
 
+// The start of a view of span about c inside lim0..lim1 (span cut to fit)
+static freq_t l_zoom_lo(freq_t c, freq_t *span, freq_t lim0, freq_t lim1) {
+  if (*span > lim1 - lim0) *span = lim1 - lim0;
+  freq_t lo = c > lim0 + *span / 2 ? c - *span / 2 : lim0;
+  return lo > lim1 - *span ? lim1 - *span : lo;
+}
 // Zoom about c: dir > 0 halves the span, dir < 0 doubles it. Used by SWR Chart (about the
 // marker) and Antenna Check (about the TARGET). False when the view could not change.
+// The calibration: the band's own while it covers the view, else the narrowest that does, so
+// ZOOM- goes on past the band's edges on a wider one (as the factory 0.05-1500 MHz) and ZOOM+
+// comes back to the band's. Never another narrow one: that changed the readings on ZOOM+ and
+// then capped ZOOM- at its edges. With none to cover, the view stays inside the one in use.
 static bool l_zoom(freq_t c, int dir) {
   if (frequency1 <= frequency0) return false;
   freq_t span = frequency1 - frequency0;
   span = dir > 0 ? span / 2 : (span > FREQUENCY_MAX / 2 ? FREQUENCY_MAX : span * 2);
   if (span < L_ZOOM_MIN) span = L_ZOOM_MIN;
-  freq_t lim0 = FREQUENCY_MIN, lim1 = FREQUENCY_MAX;
-  if (l_cal_ok() && cal_frequency1 > cal_frequency0) { lim0 = cal_frequency0; lim1 = cal_frequency1; }
-  if (span > lim1 - lim0) span = lim1 - lim0;
-  freq_t lo = c > lim0 + span / 2 ? c - span / 2 : lim0;
-  if (lo > lim1 - span) lo = lim1 - span;
+  freq_t lo = l_zoom_lo(c, &span, FREQUENCY_MIN, FREQUENCY_MAX);
+  int slot = dt_band_view_slot(dt_band);         // (both zooming screens open on a band only)
+  const properties_t *p = get_properties(slot);   // (NULL for -1, as for any id past the last slot)
+  if (!p || p->_cal_frequency0 > lo || p->_cal_frequency1 < lo + span) slot = dt_cal_slot_for(lo, lo + span);
+  if (slot < 0 && l_cal_ok() && cal_frequency1 > cal_frequency0) lo = l_zoom_lo(c, &span, cal_frequency0, cal_frequency1);
   freq_t hi = lo + span;
   if (lo == frequency0 && hi == frequency1) return false;
-  // The calibration stays: the view is inside it. Switching to a narrower one that happened to
-  // cover the new view changed the readings and capped ZOOM- at that one's edges.
+  if (slot >= 0) load_properties(slot);
   set_sweep_frequency(ST_START, lo);
   set_sweep_frequency(ST_STOP, hi);
   dt_enter();
@@ -1074,6 +1105,19 @@ static bool l_zoom(freq_t c, int dir) {
 static void l_chart_zoom(int dir) {
   freq_t c = l_chart_mf();
   if (l_zoom(c, dir)) l_chart_set_mf(c);
+}
+
+// The marker's frequency and SWR at the top of SWR Chart and the Smith chart, both in the large
+// figures: the number large, its unit small on the same baseline
+static void l_head(char *b, freq_t f, float v) {
+  plot_printf(b, 24, l_tr("%.3f MHz"), ARG_F((float)f / 1e6f));
+  char *u = strchr(b, ' ');
+  *u = 0;
+  int w = l_textf(8, L_BAR_H + 4, 0, 2, C_TEXT, C_BG, L_W - 8 - L_HEAD_SWR_W - 8, b);   // (all up to the SWR field cleared: the unit goes on top)
+  *u = ' ';
+  l_text(8 + w, L_BAR_H + 4 + l_font_h(2) - l_font_h(1) - L_HEAD_DROP, 0, 1, C_MUTED, C_BG, u);
+  if (v < 10.0f) plot_printf(b, 24, l_tr("SWR %.2f"), ARG_F(v)); else strcpy(b, "SWR HIGH");
+  l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, L_HEAD_SWR_W, b);
 }
 
 static void l_chart_screen(void) {
@@ -1094,20 +1138,13 @@ static void l_chart_screen(void) {
       else plot_printf(b, sizeof b, "%d", sg[k] / 10);
       l_text(gx - 3, grid[k] - 5, 2, 1, C_MUTED, C_BG, b);
     }
-    // The span shown: start under the left edge, stop under the right
-    plot_printf(b, sizeof b, "%.3f", ARG_F((float)frequency0 / 1e6f));
-    l_text(gx, gy + gh + 4, 0, 1, C_MUTED, C_BG, b);
-    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)frequency1 / 1e6f));
-    l_text(gx + gw, gy + gh + 4, 2, 1, C_MUTED, C_BG, b);
+    l_span(b, gx, gy + gh + 4, gw);
   }
   freq_t mf = l_chart_mf();
   if (L.have && n > 1 && frequency1 > frequency0) {
     l_curve(gx, gy, gw, gh, top10 / 10.0f, grid, gcol, ng, gx + (int)((float)(mf - frequency0) * (gw - 2) / (float)(frequency1 - frequency0) + 0.5f));
     float v = l_swr_at(mf);
-    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)mf / 1e6f));
-    l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-    if (v < 10.0f) plot_printf(b, sizeof b, l_tr("SWR %.2f"), ARG_F(v)); else strcpy(b, "SWR HIGH");
-    l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
+    l_head(b, mf, v);
   } else for (int k = 0; k < ng; k++) l_fill(gx, grid[k], gw, 1, gcol[k]);
   l_keys("MENU", "ZOOM-", "ZOOM+", "BANDS");
 }
@@ -1221,10 +1258,7 @@ static void l_smith_screen(void) {
     l_fill(L_SM_X0 + l_sm_old[L.marker][0] - 2, L_SM_Y0 + l_sm_old[L.marker][1] - 2, 5, 5, C_TEXT);  // the marker
     float re = measured[0][L.marker][0], im = measured[0][L.marker][1];
     float d = (1.0f - re) * (1.0f - re) + im * im, v = dt_swr_point(L.marker);
-    plot_printf(b, sizeof b, l_tr("%.3f MHz"), ARG_F((float)getFrequency(L.marker) / 1e6f));
-    l_textf(8, L_BAR_H + 6, 0, 1, C_TEXT, C_BG, 100, b);
-    if (v < 10.0f) plot_printf(b, sizeof b, l_tr("SWR %.2f"), ARG_F(v)); else strcpy(b, "SWR HIGH");
-    l_textf(L_W - 8, L_BAR_H + 4, 2, 2, v < 10.0f ? l_swr_color(v) : C_BAD, C_BG, 120, b);
+    l_head(b, getFrequency(L.marker), v);
     if (d > 1e-6f) {
       float r = 50.0f * (1.0f - re * re - im * im) / d, x = 100.0f * im / d;
       plot_printf(b, sizeof b, l_tr("%.1f %c j%.1f ohm"), ARG_F(r), x < 0 ? '-' : '+', ARG_F(x < 0 ? -x : x));

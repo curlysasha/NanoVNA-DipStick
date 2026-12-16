@@ -1093,6 +1093,8 @@ void dt_tune_reset(void);
 int  dt_tune_set(freq_t f);
 void dt_tune_read(float *s, float *r, float *x);
 int  dt_band_cal_slot(int b);
+int  dt_band_view_slot(int b);      // the calibration the band opens on (Lite's zoom returns to it)
+bool dt_cal_preset(freq_t lo, freq_t hi);   // Lite: a calibration made for a range on its list (dtl_ui.c)
 int  dt_any_cal_slot(void);
 typedef struct {
   uint8_t flags;

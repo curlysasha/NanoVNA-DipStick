@@ -43,7 +43,7 @@ TEXT = [
     ('TARGET (TAP TO TYPE)', 'ЦЕЛЬ (ТАП: ВВОД)'), ('MODE (TAP OR PUSH)', 'РЕЖИМ (ТАП/КОЛЕСО)'),
     ('NOT CALIBRATED', 'НЕТ КАЛИБРОВКИ'), ('Wide calibration', 'Широкая калибровка'), ('Calibrate it: press START', 'Откалибруйте: нажмите СТАРТ'), ('SHORTEN', 'УКОРОТИТЬ'), ('LENGTHEN', 'УДЛИНИТЬ'), ('ON TARGET', 'ТОЧНО'),
     ('NO DIP', 'НЕТ ПРОВАЛА'),
-    ('Dip below the calibrated range.', 'Провал ниже калибровки.'), ('Dip above the calibrated range.', 'Провал выше калибровки.'),
+    ('Dip off the calibrated range.', 'Провал за краем калибровки.'),
     ('Dip off the view: press ZOOM-.', 'Провал за краем: нажмите ЗУМ-.'),
     ('Dummy load, lossy coax or broadband.', 'Нагрузка, потери в кабеле или ШПА.'),
     ('BAND', 'ДИАП.'), ('DIGITAL', 'ЦИФРА'),

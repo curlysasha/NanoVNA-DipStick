@@ -425,7 +425,10 @@ static int dt_find_cal_slot(freq_t lo, freq_t hi) {
     if (p == NULL || !(p->_cal_status & CALSTAT_APPLY)) continue;
     if (p->_cal_frequency0 > lo || p->_cal_frequency1 < hi) continue;
     freq_t span = p->_cal_frequency1 - p->_cal_frequency0;
-    int rank = dt_cal_rank(p);
+    int rank = dt_cal_rank(p) * 2;
+#ifdef __DT_LITE__
+    if (!dt_cal_preset(p->_cal_frequency0, p->_cal_frequency1)) rank++;   // Lite: one made for a range on its list first
+#endif
     if (best < 0 || rank < best_rank || (rank == best_rank && span < best_span)) { best = id; best_rank = rank; best_span = span; }
   }
   return best;
@@ -744,15 +747,21 @@ int dt_cal_repair(void) {
 }
 #endif // !DT_V2
 
+// The calibration a band opens on: one covering its whole view (the band and half a band each
+// side) first, then one covering at least the band. Lite's zoom goes back to it.
+int dt_band_view_slot(int b) {
+  freq_t lo = dt_band_lo(b), hi = dt_band_hi(b), margin = (hi - lo) / 2;
+  int slot = dt_find_cal_slot(lo - margin, hi + margin);
+  return slot >= 0 ? slot : dt_find_cal_slot(lo, hi);
+}
+
 // Returns saved slot that was loaded, or -1 if none matched
 int dt_select_band(int b) {
   if (b < 0 || b >= DT_BAND_COUNT) return -1;
   freq_t lo = dt_band_lo(b), hi = dt_band_hi(b);
   freq_t margin = (hi - lo) / 2;                     // show half a band each side
   freq_t start = lo - margin, stop = hi + margin;
-  // Prefer a slot covering the whole view, then one covering at least the band
-  int slot = dt_find_cal_slot(start, stop);
-  if (slot < 0) slot = dt_find_cal_slot(lo, hi);
+  int slot = dt_band_view_slot(b);
   DT_LOG("band %d slot %d", b, slot);
   if (slot >= 0) load_properties(slot);
   else cal_status &= ~CALSTAT_APPLY;                 // a calibration for another range would be wrong here: show NO CAL
