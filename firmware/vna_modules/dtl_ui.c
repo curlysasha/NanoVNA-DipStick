@@ -769,6 +769,17 @@ static float l_cx_len_m(void) {
 //------------------------------------------------------------------------------
 // Screens
 //------------------------------------------------------------------------------
+// Calibration of preset i as the sweeps will use it: 2 its own (made for exactly this range),
+// 1 a wider one covers it (an old factory one, say), 0 none. *slot: the slot, or -1.
+static int l_cal_state(int i, int *slot) {
+  int s = dt_cal_slot_for(l_cal_ranges[i].lo, l_cal_ranges[i].hi);
+  if (slot) *slot = s;
+  if (s < 0) return 0;
+  const properties_t *p = get_properties(s);
+  return p->_cal_frequency0 == l_cal_ranges[i].lo && p->_cal_frequency1 == l_cal_ranges[i].hi ? 2 : 1;
+}
+static const pixel_t l_cal_col[3] = {C_WARN, C_ACCENT, C_GOOD};   // none, wider, its own
+
 static void l_list(const char *title, int n, const char *(*label)(int), const char *(*value)(int)) {
   if (L.sel < L.top) L.top = L.sel;
   if (L.sel >= L.top + L_ROWS) L.top = L.sel - L_ROWS + 1;
@@ -781,7 +792,7 @@ static void l_list(const char *title, int n, const char *(*label)(int), const ch
     if (i >= n) continue;
     if (on) l_fill(0, y, 4, L_ROW_H, C_ACCENT);
     l_text(12, y + 6, 0, 2, on ? C_ACCENT : C_TEXT, bg, label(i));
-    if (value) { const char *v = value(i); if (v) l_text(L_W - 8, y + 10, 2, 1, C_MUTED, bg, v); }
+    if (value) { const char *v = value(i); if (v) l_text(L_W - 8, y + 10, 2, 1, L.view == LV_CAL_SETUP ? l_cal_col[l_cal_state(i, NULL)] : C_MUTED, bg, v); }
   }
   // the strip between the last row and the keys: clear what the last screen left there
   int sy = L_BAR_H + L_ROWS * L_ROW_H;
@@ -1507,9 +1518,11 @@ static void l_render(void) {
       l_list("CALIBRATE", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START");
       // Under the list, in full: is the range under the cursor calibrated? Judged as the sweeps
       // judge it: some saved calibration covers the whole range
-      int slot = dt_cal_slot_for(l_cal_ranges[L.sel].lo, l_cal_ranges[L.sel].hi), y = L_BAR_H + L_CAL_PRESETS * L_ROW_H + 30;
-      l_text(L_W / 2, y, 1, 2, slot >= 0 ? C_GOOD : C_WARN, C_BG, slot >= 0 ? "Calibrated" : "NOT CALIBRATED");
-      if (slot >= 0) {                     // ...and over which range: its own, or an older, wider one
+      // (each range's span in the list is coloured the same way)
+      static const char *const msg[3] = {"NOT CALIBRATED", "Wide calibration", "Calibrated"};
+      int slot, st = l_cal_state(L.sel, &slot), y = L_BAR_H + L_CAL_PRESETS * L_ROW_H + 30;
+      l_text(L_W / 2, y, 1, 2, l_cal_col[st], C_BG, msg[st]);
+      if (st) {                            // ...and over which range: its own, or an older, wider one
         const properties_t *p = get_properties(slot);
         char b[40];
         int n = plot_printf(b, sizeof b, "%.3f - ", ARG_F((float)p->_cal_frequency0 / 1e6f));
@@ -1603,7 +1616,7 @@ static void l_select(void) {
 #endif
         case LM_CABLE: L.saved_coax = L_CFG_COAX; L.cab_done = 0; l_go(LV_CABLE, 0); break;
         case LM_COAX:  L.cx_step = 0; L.cx_err = 0; if (!L.cx_lstep) L.cx_lstep = 1; l_go(LV_COAX, 0); break;
-        case LM_CAL:   l_go(LV_CAL_SETUP, 0); break;
+        case LM_CAL:   l_go(LV_CAL_SETUP, L.cal_range); break;   // on the range calibrated last
 #ifdef DT_LITE_RU
         case LM_LANG:  L_CFG_FLAGS ^= L_FLAG_EN; config_save(); L.dirty = true; break;   // switches at once, and is kept
 #endif

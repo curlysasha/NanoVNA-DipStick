@@ -41,7 +41,7 @@ TEXT = [
     ('Measuring...', 'Измерение...'), ('No load', 'Нет нагрузки'), ('Check the coax and connector.', 'Проверьте кабель и разъём.'),
     ('HIGH', 'ПЛОХО'), ('GOOD', 'ОТЛ.'), ('OK', 'НОРМ'), ('BEST SWR', 'МИН. КСВ'), ('Z AT TARGET', 'Z НА ЦЕЛИ'),
     ('TARGET (TAP TO TYPE)', 'ЦЕЛЬ (ТАП: ВВОД)'), ('MODE (TAP OR PUSH)', 'РЕЖИМ (ТАП/КОЛЕСО)'),
-    ('NOT CALIBRATED', 'НЕТ КАЛИБРОВКИ'), ('SHORTEN', 'УКОРОТИТЬ'), ('LENGTHEN', 'УДЛИНИТЬ'), ('ON TARGET', 'ТОЧНО'),
+    ('NOT CALIBRATED', 'НЕТ КАЛИБРОВКИ'), ('Wide calibration', 'Широкая калибровка'), ('SHORTEN', 'УКОРОТИТЬ'), ('LENGTHEN', 'УДЛИНИТЬ'), ('ON TARGET', 'ТОЧНО'),
     ('NO DIP', 'НЕТ ПРОВАЛА'),
     ('Dip below the calibrated range.', 'Провал ниже калибровки.'), ('Dip above the calibrated range.', 'Провал выше калибровки.'),
     ('Dip below the view: press ZOOM-.', 'Провал левее: нажмите ЗУМ-.'), ('Dip above the view: press ZOOM-.', 'Провал правее: нажмите ЗУМ-.'),

@@ -1048,7 +1048,7 @@ int main(int argc, char **argv) {
   printf("13. Cable Check on a short cable (issue #113)\n");
   {
     for (int r = 0; r < 2; r++) if (!slot_used[r]) {           // HF and VHF/UHF calibrated
-      l_go(LV_MENU, 0); L.sel = LM_CAL; push(); for (int i = 0; i < r; i++) jog(1); push();
+      l_go(LV_MENU, 0); L.sel = LM_CAL; push(); L.sel = 0; for (int i = 0; i < r; i++) jog(1); push();   // the list opens on the range calibrated last
       attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
     }
     expect("HF and VHF/UHF are calibrated", dt_cal_slot_for(3000000, 28000000) >= 0 && dt_cal_slot_for(50000000, 200000000) >= 0);
@@ -1176,6 +1176,21 @@ int main(int argc, char **argv) {
     l_splash();
 #endif
   }
+#endif
+#ifdef DT_SIM_WIDECAL
+  printf("W. A factory calibration over 0.05-1500 MHz in slot 0, then LoRa calibrated\n");
+  { slots[0] = (properties_t){50000, 1500000000, 50000, 1500000000, CALSTAT_APPLY | 0xF1, 101, 101, 0}; slot_used[0] = true;
+    slot_used[2] = false;
+    printf("     before: LoRa preset uses slot %d\n", dt_cal_slot_for(700000000, 1000000000));
+    l_go(LV_MENU, LM_CAL); push(); L.sel = 2; push();
+    attached = PART_OPEN; keyl("MEASURE"); attached = PART_SHORT; keyl("MEASURE"); attached = PART_LOAD; keyl("MEASURE");
+    printf("     after:  view %d (done=%d), slot 2 used %d range %u-%u, LoRa preset uses slot %d\n", L.view, LV_CAL_DONE,
+           slot_used[2], (unsigned)slots[2]._cal_frequency0, (unsigned)slots[2]._cal_frequency1, dt_cal_slot_for(700000000, 1000000000));
+    keyl("MENU"); L.sel = LM_CAL; push(); printf("     calibration list opens on row %d\n", L.sel);
+    expect("the calibration list opens on the range calibrated last", L.view == LV_CAL_SETUP && L.sel == 2);
+    expect("states: HF wide (factory), LoRa its own", l_cal_state(0, NULL) == 1 && l_cal_state(2, NULL) == 2);
+    screen("widecal_lora"); L.sel = 0; L.dirty = true; screen("widecal_hf"); L.sel = 1; L.dirty = true; screen("widecal_vhf");
+    attached = PART_ANTENNA; }
 #endif
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);
   return fails != 0;
