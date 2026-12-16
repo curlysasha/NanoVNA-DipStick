@@ -14,6 +14,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: firmware   # the firmware lives in firmware/, the repository root has README and docs
     steps:
       - uses: actions/checkout@v7
 
@@ -34,7 +37,7 @@ jobs:
           echo "- Fixed RAM: $ram bytes (limit 32768, guaranteed on 128 KB-reporting H4s)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the simulator tests
-        working-directory: tools/sim
+        working-directory: firmware/tools/sim
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: |
@@ -45,7 +48,7 @@ jobs:
           grep -q "ALL PASSED" sim.log
 
       - name: Run the simulator tests for the NanoVNA V2_2 port (DT_V2)
-        working-directory: tools/sim
+        working-directory: firmware/tools/sim
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: |
@@ -56,7 +59,7 @@ jobs:
           grep -q "ALL PASSED" sim_v2.log
 
       - name: Run the simulator tests for the NanoVNA-F V2 port (DT_FV2)
-        working-directory: tools/sim
+        working-directory: firmware/tools/sim
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: |
@@ -67,7 +70,7 @@ jobs:
           grep -q "ALL PASSED" sim_fv2.log
 
       - name: Run the simulator tests for the NanoVNA-F V2 Rev.C port (DT_FV2_REVC)
-        working-directory: tools/sim
+        working-directory: firmware/tools/sim
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: |
@@ -78,7 +81,7 @@ jobs:
           grep -q "ALL PASSED" sim_fv2_revc.log
 
       - name: Run the DipStick Lite simulator tests
-        working-directory: tools/sim
+        working-directory: firmware/tools/sim
         env:
           ASAN_OPTIONS: detect_leaks=0
         run: |
@@ -88,7 +91,7 @@ jobs:
           grep -q "ALL PASSED" sim_lite.log
 
       - name: Run the calibration storage tests (H and H4 flash layouts)
-        working-directory: tools/sim
+        working-directory: firmware/tools/sim
         run: |
           gcc -O1 -w -Istub -I../.. -I../../vna_modules -o storage_test storage_test.c -lm
           gcc -O1 -w -DNANOVNA_F303 -Istub -I../.. -I../../vna_modules -o storage_test_h4 storage_test.c -lm
@@ -129,8 +132,8 @@ jobs:
         with:
           name: firmware-and-screens
           path: |
-            H4.bin
-            build/H.bin
-            tools/sim/out/
-            tools/sim/out_lite/
+            firmware/H4.bin
+            firmware/build/H.bin
+            firmware/tools/sim/out/
+            firmware/tools/sim/out_lite/
           retention-days: 14

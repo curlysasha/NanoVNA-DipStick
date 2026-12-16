@@ -61,10 +61,11 @@ dfu-util -d 0483:df11 -a 0 -s 0x08000000:leave -D NanoVNA-H_DipStick-Lite-0.17-s
 ## Сборка из исходников
 
 ```
+cd firmware
 make TARGET=F072 SMITH=1 LEAN=1 RU=1 SPLASH=1 SHOP=1
 ```
 
-Компилятор `gcc-arm-none-eabi` 13.2. Тесты и скриншоты — симулятор в `tools/sim/dtl_sim.c`.
+Компилятор `gcc-arm-none-eabi` 13.2. Тесты и скриншоты — симулятор в `firmware/tools/sim/dtl_sim.c`.
 
 ## Благодарности и лицензия
 
