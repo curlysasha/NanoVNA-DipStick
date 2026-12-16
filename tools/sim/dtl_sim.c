@@ -452,6 +452,10 @@ static void text_cost(const char *str, int size) {
 
 int main(int argc, char **argv) {
   printf("DipStick Lite simulator\n");
+#ifdef DT_LITE_RU
+  expect("a fresh unit (language flag clear) starts in Russian", L_RU);
+  L_CFG_FLAGS |= L_FLAG_EN;   // the checks below read the English screens; 14. tests Russian
+#endif
   expect("text at the right screen edge returns without drawing",
          l_text(L_W, 0, 0, 1, C_TEXT, C_BG, "X") == 0);
   dt_ui_start(); loop_once();
@@ -1109,7 +1113,7 @@ int main(int argc, char **argv) {
     }
     expect("every Russian key and line fits the screen in the small font", wide == 0);
     l_go(LV_MENU, 0); L.sel = LM_LANG; L.dirty = true; l_render();
-    expect("the menu shows Language EN", !strcmp(l_menu_value(LM_LANG), "EN"));
+    expect("the menu shows Language EN", !L_RU && !strcmp(l_menu_value(LM_LANG), "EN"));
     { int sv = config_saves; push();
       expect("one press: Russian, and it is kept", L_RU && config_saves == sv + 1 && L.view == LV_MENU); }
     screen("ru_menu");

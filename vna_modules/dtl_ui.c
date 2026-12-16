@@ -172,7 +172,7 @@ static void l_rotate(void) { lcd_set_rotation((L_CFG_FLAGS & L_FLAG_ROT_ALT) ? L
 #include "dt_fonts.h"
 
 //------------------------------------------------------------------------------
-// Russian (make ... RU=1): Menu -> Language switches it, and it is kept. Text is
+// Russian (make ... RU=1), the default: Menu -> Language switches it, and it is kept. Text is
 // looked up by its English as it is drawn (dtl_ru.h, from tools/dtl_ru.py), so the
 // screens need no changes beyond formats with numbers in them. The letters are
 // one byte each (0x84..0xC5) and come from dt_fonts_ru.c, companions of the two
@@ -181,8 +181,8 @@ static void l_rotate(void) { lcd_set_rotation((L_CFG_FLAGS & L_FLAG_ROT_ALT) ? L
 #ifdef DT_LITE_RU
 #include "dt_fonts_ru.c"
 #include "dtl_ru.h"
-#define L_FLAG_RU 0x40                     // free on Lite (the H4 keeps a custom VF bit here)
-#define L_RU (L_CFG_FLAGS & L_FLAG_RU)
+#define L_FLAG_EN 0x40                     // set: English. Clear (a fresh unit): Russian. Free on Lite (the H4 keeps a custom VF bit here)
+#define L_RU (!(L_CFG_FLAGS & L_FLAG_EN))
 static const char *l_tr_in(const char *const (*t)[2], int n, const char *s) {
   if (!L_RU || !s) return s;
   for (int i = 0; i < n; i++) if (t[i][0][0] == s[0] && !strcmp(t[i][0], s)) return t[i][1];
@@ -1591,7 +1591,7 @@ static void l_select(void) {
         case LM_COAX:  L.cx_step = 0; L.cx_err = 0; if (!L.cx_lstep) L.cx_lstep = 1; l_go(LV_COAX, 0); break;
         case LM_CAL:   l_go(LV_CAL_SETUP, 0); break;
 #ifdef DT_LITE_RU
-        case LM_LANG:  L_CFG_FLAGS ^= L_FLAG_RU; config_save(); L.dirty = true; break;   // switches at once, and is kept
+        case LM_LANG:  L_CFG_FLAGS ^= L_FLAG_EN; config_save(); L.dirty = true; break;   // switches at once, and is kept
 #endif
 #ifdef DT_LITE_SHOP
         case LM_SHOP:  l_go(LV_SHOP, 0); break;
