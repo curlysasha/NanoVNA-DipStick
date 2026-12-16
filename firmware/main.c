@@ -125,7 +125,7 @@ static void transform_domain(uint16_t ch_mask);
 
 uint8_t sweep_mode = SWEEP_ENABLE;
 // current sweep point (used for continue sweep if user break)
-static uint16_t p_sweep = 0;
+uint16_t p_sweep = 0;                    // (the DT screens read it: a plot of a finished sweep only)
 // Sweep measured data
 float measured[2][SWEEP_POINTS_MAX][2];
 

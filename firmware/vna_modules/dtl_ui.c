@@ -15,6 +15,10 @@
 #define L_CFG_FLAGS  config._reserved[1]
 #define L_CFG_BAND   config._reserved[2]   // last band used + 1 (0 = none); bit5 power-on menu; bit7 ITU with FLAGS 0x04
 #define L_CFG_COAX   config._reserved[0]   // Cable Check coax type (the H4 keeps its theme here; Lite has none)
+// The TARGET typed last, kept over a restart. Lite never shows the classic screens, whose S21 modes
+// are the only users of _measure_r; its stock 50.0f reads as 1112 MHz, in no band's view.
+typedef union { float f; freq_t hz; } l_cfg_word_t;   // (a union: no type-punning warning)
+#define L_CFG_TARGET (((l_cfg_word_t *)&config._measure_r)->hz)
 #define L_FLAG_ROT_ALT 0x01                // the other portrait orientation
 #define L_FLAG_JOG_REV 0x02                // jog direction reversed
 #define L_FLAG_ITU0    0x04                // ITU region bit 0 (shared with H4)
@@ -452,9 +456,13 @@ static void l_go(uint8_t v, uint8_t sel) {
   L.view = v; L.sel = sel; L.top = sel - sel % L_ROWS; L.dirty = true; L.about_taps = 0; L.dfu_armed = 0;
 }
 
+// Reopening the same band keeps its TARGET; another band (or the first after power-on) takes the one
+// typed last, when that one is in its view
 static void l_open_band(int b) {
+  freq_t t = b == dt_band ? dt_target_freq : L_CFG_TARGET;
   dt_enter();
   dt_select_band(b);
+  if (t >= frequency0 && t <= frequency1) dt_target_freq = t;
   if ((L_CFG_BAND & 0x1F) != b + 1) {
     L_CFG_BAND = (uint8_t)((L_CFG_BAND & ~0x1F) | ((b + 1) & 0x1F));
     config_save();
@@ -534,7 +542,8 @@ static void l_kp_enter(uint32_t unit) {
   freq_t f = l_kp_value(unit);
   if (L.kp_target) {                             // the TARGET: anywhere in the sweep on screen
     if (f < frequency0 || f > frequency1) { L.kp_err = "Outside this band's sweep"; L.live = true; return; }
-    dt_target_freq = f;
+    dt_target_freq = L_CFG_TARGET = f;
+    config_save();
     l_go(back, 0);
     return;
   }
@@ -922,7 +931,7 @@ static void l_check_screen(void) {
     if (L.res.flags & 0x03) {                    // the lowest SWR sits on an edge of the view
       bool edge = l_cal_ok() && ((L.res.flags & 0x01) ? frequency0 <= cal_frequency0 : frequency1 >= cal_frequency1);
       sub = edge ? ((L.res.flags & 0x01) ? "Dip below the calibrated range." : "Dip above the calibrated range.")
-                 : ((L.res.flags & 0x01) ? "Dip below the view: press ZOOM-." : "Dip above the view: press ZOOM-.");
+                 : "Dip off the view: press ZOOM-.";
     }
   } else if (ok) { strcpy(b, "NO DIP"); sub = "Dummy load, lossy coax or broadband."; }
   l_textf(8, y, 0, 2, ac, C_BG, L_W - 16, b);
@@ -1053,8 +1062,8 @@ static bool l_zoom(freq_t c, int dir) {
   if (lo > lim1 - span) lo = lim1 - span;
   freq_t hi = lo + span;
   if (lo == frequency0 && hi == frequency1) return false;
-  int slot = dt_cal_slot_for(lo, hi);
-  if (slot >= 0) load_properties(slot);
+  // The calibration stays: the view is inside it. Switching to a narrower one that happened to
+  // cover the new view changed the readings and capped ZOOM- at that one's edges.
   set_sweep_frequency(ST_START, lo);
   set_sweep_frequency(ST_STOP, hi);
   dt_enter();
@@ -1799,7 +1808,7 @@ static void l_key(int k) {
     case LV_ABOUT: case LV_SHOP: if (k == 0) l_back(); break;
     case LV_KEYPAD:                                 // BACK, RESET (the target only), kHz, MHz
       if (k == 0) l_back();
-      if (k == 1 && L.kp_target) { dt_mode_apply(); l_go(LV_CHECK, 0); }
+      if (k == 1 && L.kp_target) { L_CFG_TARGET = 0; config_save(); dt_mode_apply(); l_go(LV_CHECK, 0); }   // (and not kept any more)
       if (k == 2) l_kp_enter(1000);
       if (k == 3) l_kp_enter(1000000);
       break;
@@ -1915,7 +1924,9 @@ bool dt_ui_draw(uint16_t redraw) {
       L.live = true;
     } else
 #endif
-    if (L.view == LV_CHECK || L.view == LV_CHART || L.view == LV_SMITH || (L.view == LV_HF && L.hf_ok)) {
+    // Only a finished sweep: a change of range asks for a plot too, and its data is still the old range's
+    if (p_sweep < sweep_points) {}
+    else if (L.view == LV_CHECK || L.view == LV_CHART || L.view == LV_SMITH || (L.view == LV_HF && L.hf_ok)) {
       dt_analyze(&L.res);
       L.have = true;
       L.live = true;

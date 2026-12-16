@@ -108,13 +108,14 @@ static struct { uint8_t _reserved; float _cal_data[5][SWEEP_POINTS_MAX][2]; } cu
 static int import_calls;
 static int dt_import_old_cal(void) { import_calls++; return 0; }
 
-static struct { uint8_t _reserved[4]; uint8_t _brightness; uint8_t _band_mode; } config = {{0}, 70, 0};
+static struct { uint8_t _reserved[4]; uint8_t _brightness; uint8_t _band_mode; float _measure_r; } config = {{0}, 70, 0, 50.0f};
 static int band_mode_set = -1;
 static void si5351_set_band_mode(uint16_t t) { band_mode_set = t; }
 static properties_t slots[SAVEAREA_MAX]; static bool slot_used[SAVEAREA_MAX];
 static uint16_t cal_status; static freq_t cal_frequency0, cal_frequency1; static uint16_t cal_sweep_points;
 static float cal_data[5][SWEEP_POINTS_MAX][2];
 static freq_t frequency0 = 50000, frequency1 = 900000000; static int sweep_points = 101;
+static int p_sweep;                // points of the sweep so far: sim_sweep always finishes
 static float measured[2][SWEEP_POINTS_MAX][2];
 static struct { bool enabled; int type; } trace[TRACES_MAX] = {{true, 0}, {true, 0}, {false, 0}, {false, 0}};
 static int ui_mode = UI_NORMAL, measure_mode, rotation, brightness_set, touch_cal_runs, config_saves;
@@ -293,6 +294,7 @@ static void sim_sweep(void) {
     if (glitch && sweep_points > 50 && (i == 23 || i == 117)) g = -g;   // one-point spikes, as at a generator mode change
     measured[0][i][0] = creal(g); measured[0][i][1] = cimag(g);
   }
+  p_sweep = sweep_points;
 }
 static void cal_collect(int type) {
   if (cal_frequency0 != frequency0 || cal_frequency1 != frequency1 || cal_sweep_points != sweep_points) {
@@ -963,6 +965,13 @@ int main(int argc, char **argv) {
     tap(120, 120); KP("14.3"); push(); expect("jog push enters MHz", L.view == LV_CHECK && dt_target_freq == 14300000);
     tap(120, 120); KP("999999999"); KP("9"); expect("nine characters at most", strlen(L.kp) == 9);
     keyl("MHz"); expect("a number far too big is refused, not wrapped round", L.view == LV_KEYPAD && L.kp_err && dt_target_freq == 14300000);
+    keyl("BACK"); long_push(); push();
+    expect("back from the menu: the typed TARGET is kept", L.view == LV_CHECK && dt_band == 5 && dt_target_freq == 14300000);
+    dt_band = -1; dt_target_freq = 0; l_open_band(5);
+    expect("after a restart: the typed TARGET is back", dt_target_freq == 14300000);
+    l_open_band(11); expect("another band: its own TARGET", dt_target_freq == 146000000);
+    l_open_band(5); expect("back to 20m: the typed TARGET again", dt_target_freq == 14300000);
+    tap(120, 120);
     keyl("RESET"); expect("RESET: the target back to the mode's frequency", L.view == LV_CHECK && dt_target_freq == centre);
     tap(120, 140); expect("a tap on MODE still steps the mode", L.view == LV_CHECK);
 #ifndef L_NO_TUNE_HF   // LEAN: no Tune Mode or HF Overview in the build

@@ -44,7 +44,7 @@ TEXT = [
     ('NOT CALIBRATED', 'НЕТ КАЛИБРОВКИ'), ('Wide calibration', 'Широкая калибровка'), ('Calibrate it: press START', 'Откалибруйте: нажмите СТАРТ'), ('SHORTEN', 'УКОРОТИТЬ'), ('LENGTHEN', 'УДЛИНИТЬ'), ('ON TARGET', 'ТОЧНО'),
     ('NO DIP', 'НЕТ ПРОВАЛА'),
     ('Dip below the calibrated range.', 'Провал ниже калибровки.'), ('Dip above the calibrated range.', 'Провал выше калибровки.'),
-    ('Dip below the view: press ZOOM-.', 'Провал левее: нажмите ЗУМ-.'), ('Dip above the view: press ZOOM-.', 'Провал правее: нажмите ЗУМ-.'),
+    ('Dip off the view: press ZOOM-.', 'Провал за краем: нажмите ЗУМ-.'),
     ('Dummy load, lossy coax or broadband.', 'Нагрузка, потери в кабеле или ШПА.'),
     ('BAND', 'ДИАП.'), ('DIGITAL', 'ЦИФРА'),
     ('%.2f at %.3f', '%.2f на %.3f'), ('%.3f MHz', '%.3f МГц'),
