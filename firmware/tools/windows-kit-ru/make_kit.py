@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Собирает zip-набор для Windows: установщик, прошивка и dfu-util.
 
-  python make_kit.py <папка с dfu-util.exe, libusb-1.0.dll, dfu-util-COPYING.txt> <прошивка .bin> <выход .zip>
+  python make_kit.py <папка с dfu-util.exe, libusb-1.0.dll, dfu-util-COPYING.txt> <прошивка .bin> <выход .zip> [zadig.exe]
 
 dfu-util брать без изменений из официального dfu-util-0.11-binaries.tar.xz (win64),
 SHA-256 архива 6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25.
@@ -26,6 +26,8 @@ def main():
         files.append((os.path.join(KIT, 'tools', name), 'tools/' + name))
     for name in ('dfu-util.exe', 'libusb-1.0.dll', 'dfu-util-COPYING.txt'):
         files.append((os.path.join(dfu_dir, name), 'tools/' + name))
+    if len(sys.argv) > 4:                       # Zadig (zadig-2.9.exe, signed by Akeo Consulting)
+        files.append((sys.argv[4], 'tools/zadig.exe'))
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
         for src, arc in files:
             z.write(src, f'{TOP}/{arc}')

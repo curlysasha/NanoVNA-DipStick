@@ -38,6 +38,7 @@ function Banner([string]$title, [string]$sub) {
 
 function Box([string[]]$lines, [string]$c = 'Gray') {
   $w = 58
+  foreach ($l in $lines) { if ($l.Length + 3 -gt $w) { $w = $l.Length + 3 } }   # рамка по самой длинной строке
   Line ('  ┌' + ('─' * $w) + '┐') DarkGray
   foreach ($l in $lines) {
     Write-Host '  │' -ForegroundColor DarkGray -NoNewline
@@ -83,14 +84,21 @@ function WaitDfu([int]$WaitSeconds = 0) {
       if ($l -notmatch 'Cannot open|LIBUSB_ERROR') { ClearLine; return $l }
       if (-not $saidDriver) {
         ClearLine
-        Bad 'Прибор найден, но Windows не даёт к нему доступа: нужен драйвер WinUSB.'
-        Box @('Это делается один раз:',
-              '1. Скачайте и запустите Zadig (https://zadig.akeo.ie/).',
-              '2. Options -> List All Devices.',
-              '3. Выберите «STM32 BOOTLOADER», справа должно быть WinUSB.',
-              '4. Нажмите Install Driver и дождитесь окончания.',
+        Bad 'Прибор найден, но Windows нужен драйвер для режима прошивки.'
+        Line '         Это делается один раз, программа Zadig уже лежит в наборе.' Gray
+        Box @('В окне Zadig:',
+              '1. Меню Options -> List All Devices (галочка).',
+              '2. В списке выберите «STM32 BOOTLOADER».',
+              '3. Справа от зелёной стрелки должно быть WinUSB.',
+              '4. Нажмите кнопку Install Driver (или Replace Driver),',
+              '   дождитесь сообщения об успехе и закройте Zadig.',
               'Установщик подождёт и продолжит сам.') White
-        if (Ask 'Открыть сайт Zadig в браузере?') { Start-Process 'https://zadig.akeo.ie/' }
+        $z = Join-Path $Tools 'zadig.exe'
+        if (Test-Path $z) {
+          if (Ask 'Запустить Zadig сейчас? Windows спросит разрешение — нажмите «Да».') {
+            try { Start-Process $z } catch { Bad 'Не удалось запустить Zadig.' }
+          }
+        } elseif (Ask 'Открыть сайт Zadig в браузере?') { Start-Process 'https://zadig.akeo.ie/' }
         $saidDriver = $true
       }
     }

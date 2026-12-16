@@ -1,3 +1,15 @@
 @echo off
 rem DipStick Lite installer: the work is done by tools\install.ps1
+if exist "%~dp0tools\install.ps1" goto run
+chcp 65001 >nul
+echo.
+echo   Архив не распакован.
+echo.
+echo   Закройте это окно, нажмите на архив правой кнопкой мыши,
+echo   выберите "Извлечь все..." и запустите install.bat
+echo   уже из распакованной папки.
+echo.
+pause
+exit /b 1
+:run
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\install.ps1" %*

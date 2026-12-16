@@ -24,8 +24,8 @@ Windows может предупредить, что файл скачан из �
 
 ЕСЛИ ПРИБОР НЕ НАХОДИТСЯ
 - Попробуйте другой кабель и другой порт USB: многие кабели только заряжают.
-- Если установщик пишет, что нужен драйвер WinUSB (это один раз):
-  скачайте Zadig с https://zadig.akeo.ie/, Options -> List All Devices,
+- Если установщик пишет, что нужен драйвер (это один раз): он предложит
+  запустить Zadig из набора. В нём: Options -> List All Devices,
   выберите «STM32 BOOTLOADER», справа WinUSB, нажмите Install Driver.
   Установщик подождёт и продолжит сам.
 
@@ -45,6 +45,9 @@ tools\dfu-util.exe, libusb-1.0.dll
                                архива dfu-util-0.11-binaries.tar.xz (64 бит),
                                SHA-256 архива:
                                6450de30a7dcd8d8c1273f43f0b153f054fd24d85f7f38296b1ad8edbd2ddb25
+tools\zadig.exe                Zadig 2.9 — ставит драйвер WinUSB для режима прошивки.
+                               Без изменений, подписан Akeo Consulting, GPL v3:
+                               https://zadig.akeo.ie/, https://github.com/pbatard/libwdi
 tools\dfu-util-COPYING.txt     Лицензия dfu-util (GPL v2 или новее).
                                Исходники: https://dfu-util.sourceforge.net/
                                libusb (LGPL 2.1): https://libusb.info/
