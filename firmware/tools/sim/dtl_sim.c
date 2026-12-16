@@ -985,7 +985,9 @@ int main(int argc, char **argv) {
   printf("10c. Leaving a screen puts its press-twice states back\n");
   { l_go(LV_ABOUT, 0); loop_once();
     for (int i = 0; i < 5; i++) tap(120, 150);
+#ifndef DT_LITE_LEAN   // LEAN: no easter egg
     expect("five taps on About show the banner", L.about_taps == 5);
+#endif
     long_push(); expect("...and leaving About clears it", L.view != LV_ABOUT && L.about_taps == 0);
     L.dfu_armed = 1; l_go(LV_CHECK, 0);
     expect("an armed Firmware row is disarmed by going to another screen", L.dfu_armed == 0);
@@ -1190,6 +1192,9 @@ int main(int argc, char **argv) {
     expect("the calibration list opens on the range calibrated last", L.view == LV_CAL_SETUP && L.sel == 2);
     expect("states: HF wide (factory), LoRa its own", l_cal_state(0, NULL) == 1 && l_cal_state(2, NULL) == 2);
     screen("widecal_lora"); L.sel = 0; L.dirty = true; screen("widecal_hf"); L.sel = 1; L.dirty = true; screen("widecal_vhf");
+#ifdef DT_LITE_RU
+    L_CFG_FLAGS &= ~L_FLAG_EN; L.sel = 0; screen("widecal_hf_ru"); L.sel = 2; screen("widecal_lora_ru"); L_CFG_FLAGS |= L_FLAG_EN;
+#endif
     attached = PART_ANTENNA; }
 #endif
   printf("\n%s: %d failure(s)\n", fails ? "FAILED" : "ALL PASSED", fails);

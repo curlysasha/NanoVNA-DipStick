@@ -1484,10 +1484,12 @@ static void l_about_screen(void) {
   l_text(8, 99, 0, 1, C_TEXT, C_BG, "by Dude Tested and Friends");
   l_lines(8, 118, 1, C_MUTED, 12, "Free and open source (GPL).\nBuilt on NanoVNA-D by DiSlord,\nfrom the original NanoVNA by edy555.");
   l_lines(8, 160, 1, C_MUTED, 12, "github.com/HamRadioDude/\nNanoVNA-DipStick");
+#ifndef DT_LITE_LEAN                                // LEAN: no easter egg, for the flash
   if (L.about_taps >= 5) {
     l_fill(12, 196, L_W - 24, 40, C_ACCENT);
     l_text(L_W / 2, 206, 1, 2, C_BG, C_ACCENT, "DUDE APPROVED");
   }
+#endif
   l_keys("BACK", NULL, NULL, NULL);                 // back to Settings
 }
 
@@ -1528,6 +1530,7 @@ static void l_render(void) {
         int n = plot_printf(b, sizeof b, "%.3f - ", ARG_F((float)p->_cal_frequency0 / 1e6f));
         l_fmt_mhz(b + n, sizeof b - n, p->_cal_frequency1);
         l_text(L_W / 2, y + 28, 1, 1, C_MUTED, C_BG, b);
+        if (st == 1) l_text(L_W / 2, y + 48, 1, 1, C_TEXT, C_BG, "Calibrate it: press START");   // a factory one is coarse
       }
       break;
     }
@@ -1818,7 +1821,9 @@ static void l_touch(int x, int y) {
     if (r < L_ROWS && i < n) { if (L.sel != i) L.dfu_armed = 0; L.sel = i; l_select(); }
     return;
   }
+#ifndef DT_LITE_LEAN
   if (L.view == LV_ABOUT) { if (L.about_taps < 5 && ++L.about_taps == 5) L.dirty = true; return; }
+#endif
   if (L.view == LV_KEYPAD) {
     if (y >= L_KP_Y) l_kp_press(l_kp_keys[(y - L_KP_Y) / L_KP_ROW_H * 3 + x * 3 / L_W]);
     return;
