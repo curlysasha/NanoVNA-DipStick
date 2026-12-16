@@ -62,6 +62,12 @@ if ($res -notmatch 'File downloaded successfully') {
   Line '         и запустите install.bat ещё раз.' Gray
   Quit 1
 }
+if ($DryRun) {
+  Line ''
+  Line '   ПРОБНЫЙ ЗАПУСК ЗАВЕРШЁН: бэкап сделан, прошивка не записывалась.' Yellow
+  Line '   Прибор остался в режиме прошивки: выключите и включите его.' Gray
+  Quit 0
+}
 Ok 'Прошивка записана'
 
 # 4. Проверка

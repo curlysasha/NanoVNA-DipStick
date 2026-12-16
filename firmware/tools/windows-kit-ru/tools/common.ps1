@@ -137,7 +137,7 @@ function ImageLooksValid([string]$path, [int]$maxSize = 131072) {
 
 # Запускает dfu-util и рисует полосу прогресса по процентам из его вывода. Возвращает весь вывод.
 function RunDfu([string]$arguments, [string]$label) {
-  if ($script:NoWrite -and $arguments -match '(^|\s)-D\s') {
+  if ($script:NoWrite -and $arguments -cmatch '(^|\s)-D\s') {   # -cmatch: -D (write), not -d (device)
     Note "Пробный запуск: «$label» пропущено, на прибор ничего не записано."
     return 'File downloaded successfully (dry run)'
   }

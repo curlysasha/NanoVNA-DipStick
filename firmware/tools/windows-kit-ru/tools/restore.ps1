@@ -44,6 +44,7 @@ Ok 'Прибор найден'
 Step '2/3' 'Запись бэкапа'
 $res = RunDfu "-d 0483:df11 -a 0 -s 0x08000000:leave -D `"$($bak.FullName)`"" 'Записываю      '
 if ($res -notmatch 'File downloaded successfully') { Bad 'Не получилось. Включите режим прошивки и попробуйте снова.'; Quit 1 }
+if ($DryRun) { Line ''; Line '   ПРОБНЫЙ ЗАПУСК ЗАВЕРШЁН: на прибор ничего не записано.' Yellow; Quit 0 }
 Ok 'Бэкап записан'
 
 Step '3/3' 'Проверка'
