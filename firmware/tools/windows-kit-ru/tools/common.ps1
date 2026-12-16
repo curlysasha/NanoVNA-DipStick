@@ -210,7 +210,9 @@ function UpdateFirmware($fw) {
     ClearLine
     if ((Get-FileHash $tmp -Algorithm SHA256).Hash.ToLower() -ne $want -or -not (ImageLooksValid $tmp 98304)) {
       Remove-Item $tmp -ErrorAction SilentlyContinue
-      Bad 'Скачанный файл не совпал с контрольной суммой — ставлю прошивку из набора.'; return $fw
+      Bad 'Скачанный файл не совпал с контрольной суммой — ставлю прошивку из набора.'
+      Line '         Если релиз только что вышел, GitHub ещё обновляет файлы: попробуйте через пару минут.' Gray
+      return $fw
     }
     Get-ChildItem -Path $dir -Filter '*.bin' -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
     Move-Item -Force $tmp $dst
