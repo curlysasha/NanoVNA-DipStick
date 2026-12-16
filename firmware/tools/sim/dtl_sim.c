@@ -1131,6 +1131,8 @@ int main(int argc, char **argv) {
     L.cx_step = 0; l_go(LV_COAX, 0); screen("ru_coax_length");
     L.cx_step = 1; l_go(LV_COAX, 0); screen("ru_coax_open");
     L.cx_step = 2; l_go(LV_COAX, 0); screen("ru_coax_short");
+    l_go(LV_CAL_SETUP, 0); screen("ru_cal_setup_hf");
+    expect("calibration list: HF ALL reads calibrated", dt_cal_slot_for(l_cal_ranges[0].lo, l_cal_ranges[0].hi) >= 0);
     l_go(LV_CAL_SETUP, 2); screen("ru_cal_setup");
     L.cal_range = 0; L.cal_step = 1; L.cal_warn = 1; l_go(LV_CAL_STEP, 0); screen("ru_cal_step_warn");
     L.cal_bad = 0; l_go(LV_CAL_DONE, 0); screen("ru_cal_done");

@@ -1503,7 +1503,14 @@ static void l_render(void) {
     case LV_MENU:      l_list("DIPSTICK LITE", LM_MAIN_N, l_menu_label, l_menu_value); l_keys(NULL, "UP", "DOWN", "OPEN"); break;
     case LV_SETTINGS:  l_list("SETTINGS", LM_SET_N, l_set_label, l_set_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
     case LV_BANDS:     l_list("BANDS", DT_BAND_COUNT, l_band_label, l_band_value); l_keys("MENU", "UP", "DOWN", "OPEN"); break;
-    case LV_CAL_SETUP: l_list("CALIBRATE", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START"); break;
+    case LV_CAL_SETUP: {
+      l_list("CALIBRATE", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START");
+      // Under the list, in full: is the range under the cursor calibrated? Judged as the sweeps
+      // judge it: some saved calibration covers the whole range
+      bool ok = dt_cal_slot_for(l_cal_ranges[L.sel].lo, l_cal_ranges[L.sel].hi) >= 0;
+      l_text(L_W / 2, L_BAR_H + L_CAL_PRESETS * L_ROW_H + 30, 1, 2, ok ? C_GOOD : C_WARN, C_BG, ok ? "Calibrated" : "NOT CALIBRATED");
+      break;
+    }
     case LV_CHECK:     l_check_screen(); break;
 #ifndef L_NO_TUNE_HF
     case LV_TUNE:      l_tune_screen(); break;

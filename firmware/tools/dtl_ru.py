@@ -90,7 +90,7 @@ TEXT = [
     ('Check the part.', 'Проверьте нагрузку.'), ('Not saved', 'Не сохранено'),
     ('Flash didn\'t keep the calibration.\nTry again; if it fails again,\nplease open an issue on GitHub.',
      'Калибровка не записалась.\nПопробуйте ещё раз; если снова,\nсообщите на GitHub.'),
-    ('Calibrated', 'Готово'), ('Every band in this range now\nuses it.', 'Все диапазоны этой области\nтеперь используют её.'),
+    ('Calibrated', 'Откалибровано'), ('Every band in this range now\nuses it.', 'Все диапазоны этой области\nтеперь используют её.'),
     # Start-up show
     ('SWEEP ENGINE', 'ДВИЖОК РАЗВЁРТКИ'), ('WARMING UP TUBES', 'ПРОГРЕВ ЛАМП'), ('CLOCK GENERATOR', 'ГЕНЕРАТОР'),
     ('LOOKING FOR ANTENNA', 'ПОИСК АНТЕННЫ'), ('CALIBRATION', 'КАЛИБРОВКА'), ('COFFEE', 'КОФЕ'),

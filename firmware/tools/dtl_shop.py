@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 URL = 'https://meshpunkt.ru/'
 WORDS = ('Mesh', 'Пункт')
-WORD_H = 16          # cap height of the wordmark, pixels
+WORD_H = 15          # cap height of the wordmark, pixels
 ICON = 22            # icon side, pixels
 
 
