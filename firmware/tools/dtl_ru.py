@@ -31,7 +31,6 @@ TEXT = [
     ('turned', 'перевёрнут'), ('ports up', 'порты вверх'), ('reversed', 'обратно'), ('normal', 'обычно'),
     ('menu', 'меню'), ('last band', 'диапазон'), ('serial port', 'UART'), ('press again', 'ещё раз'),
     ('DFU mode', 'режим DFU'), ('NO CAL', 'НЕТ КАЛ.'), ('MORE ABOVE', 'ЕЩЁ ВЫШЕ'), ('MORE BELOW', 'ЕЩЁ НИЖЕ'),
-    ('1.5-31 MHz', '1.5-31 МГц'), ('45-475 MHz', '45-475 МГц'),
     ('Region 1', 'Регион 1'), ('Region 2', 'Регион 2'), ('Region 3', 'Регион 3'),
     # Title bar
     ('ANTENNA CHECK', 'ПРОВЕРКА АНТЕННЫ'), ('SWR CHART', 'ГРАФИК КСВ'), ('SMITH CHART', 'ДИАГРАММА СМИТА'),

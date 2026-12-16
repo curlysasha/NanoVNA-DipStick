@@ -73,7 +73,11 @@ static int sim_serial, sim_console_resets;
 static void apply_VNA_mode(int idx, int op) { if (idx == VNA_MODE_CONNECTION && op == VNA_MODE_TOGGLE) { sim_serial ^= 1; sim_console_resets++; } }
 
 typedef struct { freq_t lo, hi; const char *name; } dt_band_t;
+#ifdef DT_LITE_LEAN                 // as nanovna.h: LEAN has no ADS-B bands
+#define DT_BAND_COUNT     24
+#else
 #define DT_BAND_COUNT     26
+#endif
 #define DT_BAND_HF_FIRST    0
 #define DT_BAND_VU_FIRST   10
 #define DT_BAND_LORA_FIRST 16

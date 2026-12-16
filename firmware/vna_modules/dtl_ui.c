@@ -812,7 +812,7 @@ static const char *l_menu_value(int i) {
 static const char *l_set_label(int i) { return l_menu[LM_GEN + i]; }
 static const char *l_set_value(int i) { return l_menu_value(LM_GEN + i); }
 static const char *l_cal_value(int i) {
-  static const char *const span[] = {"1.5-31 MHz", "45-475 MHz", "700-1000",
+  static const char *const span[] = {"1.5-31", "45-475", "700-1000",   // MHz
 #ifndef DT_LITE_LEAN
     "940-1120",
 #endif
@@ -1507,8 +1507,15 @@ static void l_render(void) {
       l_list("CALIBRATE", L_CAL_PRESETS, l_cal_label, l_cal_value); l_keys("MENU", "UP", "DOWN", "START");
       // Under the list, in full: is the range under the cursor calibrated? Judged as the sweeps
       // judge it: some saved calibration covers the whole range
-      bool ok = dt_cal_slot_for(l_cal_ranges[L.sel].lo, l_cal_ranges[L.sel].hi) >= 0;
-      l_text(L_W / 2, L_BAR_H + L_CAL_PRESETS * L_ROW_H + 30, 1, 2, ok ? C_GOOD : C_WARN, C_BG, ok ? "Calibrated" : "NOT CALIBRATED");
+      int slot = dt_cal_slot_for(l_cal_ranges[L.sel].lo, l_cal_ranges[L.sel].hi), y = L_BAR_H + L_CAL_PRESETS * L_ROW_H + 30;
+      l_text(L_W / 2, y, 1, 2, slot >= 0 ? C_GOOD : C_WARN, C_BG, slot >= 0 ? "Calibrated" : "NOT CALIBRATED");
+      if (slot >= 0) {                     // ...and over which range: its own, or an older, wider one
+        const properties_t *p = get_properties(slot);
+        char b[40];
+        int n = plot_printf(b, sizeof b, "%.3f - ", ARG_F((float)p->_cal_frequency0 / 1e6f));
+        l_fmt_mhz(b + n, sizeof b - n, p->_cal_frequency1);
+        l_text(L_W / 2, y + 28, 1, 1, C_MUTED, C_BG, b);
+      }
       break;
     }
     case LV_CHECK:     l_check_screen(); break;

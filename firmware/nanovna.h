@@ -1038,7 +1038,7 @@ typedef struct {
   freq_t lo, hi;
   const char *name;
 } dt_band_t;
-#if defined(DT_V2) || defined(__DT_LITE__)
+#if defined(DT_V2) || (defined(__DT_LITE__) && !defined(DT_LITE_LEAN))   // LEAN: no ADS-B bands (no ADS-B calibration range either)
 #define DT_BAND_COUNT     26   // with ADS-B 978 and 1090 (the H4 gets them in DT-1.17)
 #else
 #define DT_BAND_COUNT     24
